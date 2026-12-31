@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Sign in · Example Accounts</title>
+</head>
+<body>
+  <header>
+    <a href="#main" class="skip">Skip to content</a>
+    <nav aria-label="Primary">
+      <a href="/products">Products</a>
+      <a href="/pricing">Pricing</a>
+      <a href="/docs">Documentation</a>
+      <a href="/login" aria-current="page">Sign in</a>
+    </nav>
+  </header>
+  <main id="main">
+    <h1>Sign in</h1>
+    <p>Sign in to your Example account to manage orders, invoices and API keys.</p>
+    <form action="/session" method="post" id="login">
+      <label for="user">Username or email address</label>
+      <input id="user" name="login" type="text" autocomplete="username" required>
+      <label for="pass">Password</label>
+      <input id="pass" name="password" type="password" autocomplete="current-password" required>
+      <label for="otp">One-time code</label>
+      <input id="otp" name="otp" type="text" inputmode="numeric" autocomplete="one-time-code">
+      <label for="region">Region</label>
+      <select id="region" name="region">
+        <option value="eu">Europe</option>
+        <option value="us" selected>Americas</option>
+      </select>
+      <label><input type="checkbox" name="remember" checked> Keep me signed in</label>
+      <button type="submit">Sign in</button>
+      <a href="/reset">Forgot your password?</a>
+    </form>
+    <p role="alert">Too many attempts. Try again in 15 minutes.</p>
+  </main>
+  <aside aria-label="Status">
+    <h2>System status</h2>
+    <table>
+      <tr><th>Service</th><th>State</th></tr>
+      <tr><td>API</td><td>Operational</td></tr>
+      <tr><td>Dashboard</td><td>Degraded</td></tr>
+    </table>
+  </aside>
+  <footer>
+    <p>© 2027 Example Corp. <a href="/legal">Legal</a> · <a href="/privacy">Privacy</a></p>
+  </footer>
+</body>
+</html>

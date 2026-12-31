@@ -1,0 +1,24 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Frames &amp; widgets</title></head>
+<body>
+<main>
+  <h1>Frames and widgets</h1>
+  <iframe src="child.html" title="Same-origin frame" width="300" height="120"></iframe>
+  <iframe src="child.html" sandbox title="Sandboxed frame" width="300" height="120"></iframe>
+  <iframe src="data:text/html,<p>opaque</p>" title="Opaque frame" width="300" height="120"></iframe>
+  <div id="host"></div>
+  <p>Shadow: <span id="shadow-host"></span></p>
+  <a href="/report.pdf" download>Download report</a>
+  <a href="https://example.org/away" target="_blank" rel="noopener">External site</a>
+  <div aria-hidden="true"><a href="/hidden-link">Hidden link</a></div>
+  <div style="display:none"><a href="/display-none">Display none</a></div>
+  <input type="hidden" name="csrf" value="abc123">
+  <label for="q">Search</label><input id="q" type="search" placeholder="Find a repository">
+  <button type="button" id="more">Show more</button>
+  <details><summary>Advanced</summary><button id="danger">Delete account</button></details>
+  <dialog open><p>Dialog text</p><button>Close</button></dialog>
+</main>
+<script>
+  const h = document.getElementById('shadow-host').attachShadow({mode:'open'});
+  h.innerHTML = '<a href="/from-shadow">Shadow link</a> <input type="password" id="shadow-pass" aria-label="Shadow password">';
+</script>
+</body></html>
