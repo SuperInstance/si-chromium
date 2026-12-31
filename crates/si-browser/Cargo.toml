@@ -1,6 +1,6 @@
 [package]
 name = "si-browser"
-description = "placeholder"
+description = "The agent-browser session: verbs, the capability gate, the audit chain, macros and the decider cascade"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,3 +9,7 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+si-page = { workspace = true }
+si-cdp = { workspace = true }

@@ -1,0 +1,919 @@
+{
+  "ax": [
+    {
+      "frameId": "EB28316D0F6E06663CAE077CDC339258",
+      "nodes": [
+        {
+          "backendDOMNodeId": 106,
+          "childIds": [
+            "108"
+          ],
+          "chromeRole": {
+            "type": "internalRole",
+            "value": 144
+          },
+          "frameId": "EB28316D0F6E06663CAE077CDC339258",
+          "ignored": false,
+          "name": {
+            "sources": [
+              {
+                "attribute": "aria-labelledby",
+                "type": "relatedElement"
+              },
+              {
+                "attribute": "aria-label",
+                "type": "attribute"
+              },
+              {
+                "attribute": "aria-label",
+                "superseded": true,
+                "type": "attribute"
+              },
+              {
+                "nativeSource": "title",
+                "type": "relatedElement",
+                "value": {
+                  "type": "computedString",
+                  "value": "Reset your password · Example Accounts"
+                }
+              }
+            ],
+            "type": "computedString",
+            "value": "Reset your password · Example Accounts"
+          },
+          "nodeId": "106",
+          "properties": [
+            {
+              "name": "focusable",
+              "value": {
+                "type": "booleanOrUndefined",
+                "value": true
+              }
+            },
+            {
+              "name": "focused",
+              "value": {
+                "type": "booleanOrUndefined",
+                "value": true
+              }
+            },
+            {
+              "name": "url",
+              "value": {
+                "type": "string",
+                "value": "file:///home/z/projects/draft-398d83e3-3c26-478b-91f6-253ec332e6b0/work/si-chromium/fixtures/pages/reset.html"
+              }
+            }
+          ],
+          "role": {
+            "type": "internalRole",
+            "value": "RootWebArea"
+          }
+        },
+        {
+          "backendDOMNodeId": 108,
+          "childIds": [
+            "109"
+          ],
+          "chromeRole": {
+            "type": "internalRole",
+            "value": 0
+          },
+          "ignored": true,
+          "ignoredReasons": [
+            {
+              "name": "uninteresting",
+              "value": {
+                "type": "boolean",
+                "value": true
+              }
+            }
+          ],
+          "nodeId": "108",
+          "parentId": "106",
+          "role": {
+            "type": "role",
+            "value": "none"
+          }
+        },
+        {
+          "backendDOMNodeId": 109,
+          "childIds": [
+            "110"
+          ],
+          "chromeRole": {
+            "type": "internalRole",
+            "value": 0
+          },
+          "ignored": true,
+          "ignoredReasons": [
+            {
+              "name": "uninteresting",
+              "value": {
+                "type": "boolean",
+                "value": true
+              }
+            }
+          ],
+          "nodeId": "109",
+          "parentId": "108",
+          "role": {
+            "type": "role",
+            "value": "none"
+          }
+        },
+        {
+          "backendDOMNodeId": 110,
+          "childIds": [
+            "111",
+            "113",
+            "115",
+            "121"
+          ],
+          "chromeRole": {
+            "type": "internalRole",
+            "value": 118
+          },
+          "ignored": false,
+          "name": {
+            "sources": [
+              {
+                "attribute": "aria-labelledby",
+                "type": "relatedElement"
+              },
+              {
+                "attribute": "aria-label",
+                "type": "attribute"
+              },
+              {
+                "attribute": "title",
+                "type": "attribute"
+              }
+            ],
+            "type": "computedString",
+            "value": ""
+          },
+          "nodeId": "110",
+          "parentId": "109",
+          "properties": [],
+          "role": {
+            "type": "role",
+            "value": "main"
+          }
+        },
+        {
+          "backendDOMNodeId": 111,
+          "childIds": [
+            "112"
+          ],
+          "chromeRole": {
+            "type": "internalRole",
+            "value": 96
+          },
+          "ignored": false,
+          "name": {
+            "sources": [
+              {
+                "attribute": "aria-labelledby",
+                "type": "relatedElement"
+              },
+              {
+                "attribute": "aria-label",
+                "type": "attribute"
+              },
+              {
+                "type": "contents",
+                "value": {
+                  "type": "computedString",
+                  "value": "Reset your password"
+                }
+              },
+              {
+                "attribute": "title",
+                "superseded": true,
+                "type": "attribute"
+              }
+            ],
+            "type": "computedString",
+            "value": "Reset your password"
+          },
+          "nodeId": "111",
+          "parentId": "110",
+          "properties": [
+            {
+              "name": "level",
+              "value": {
+                "type": "integer",
+                "value": 1
+              }
+            }
+          ],
+          "role": {
+            "type": "role",
+            "value": "heading"
+          }
+        },
+        {
+          "backendDOMNodeId": 113,
+          "childIds": [
+            "114"
+          ],
+          "chromeRole": {
+            "type": "internalRole",
+            "value": 133
+          },
+          "ignored": false,
+          "name": {
+            "sources": [
+              {
+                "attribute": "aria-labelledby",
+                "type": "relatedElement"
+              },
+              {
+                "attribute": "aria-label",
+                "type": "attribute"
+              }
+            ],
+            "type": "computedString",
+            "value": ""
+          },
+          "nodeId": "113",
+          "parentId": "110",
+          "properties": [],
+          "role": {
+            "type": "role",
+            "value": "paragraph"
+          }
+        },
+        {
+          "backendDOMNodeId": 115,
+          "childIds": [
+            "116",
+            "107",
+            "119"
+          ],
+          "chromeRole": {
+            "type": "internalRole",
+            "value": 87
+          },
+          "ignored": false,
+          "name": {
+            "sources": [
+              {
+                "attribute": "aria-labelledby",
+                "type": "relatedElement"
+              },
+              {
+                "attribute": "aria-label",
+                "type": "attribute"
+              },
+              {
+                "attribute": "title",
+                "type": "attribute"
+              }
+            ],
+            "type": "computedString",
+            "value": ""
+          },
+          "nodeId": "115",
+          "parentId": "110",
+          "properties": [],
+          "role": {
+            "type": "role",
+            "value": "form"
+          }
+        },
+        {
+          "backendDOMNodeId": 121,
+          "childIds": [
+            "122"
+          ],
+          "chromeRole": {
+            "type": "internalRole",
+            "value": 110
+          },
+          "ignored": false,
+          "name": {
+            "sources": [
+              {
+                "attribute": "aria-labelledby",
+                "type": "relatedElement"
+              },
+              {
+                "attribute": "aria-label",
+                "type": "attribute"
+              },
+              {
+                "type": "contents",
+                "value": {
+                  "type": "computedString",
+                  "value": "Back to sign in"
+                }
+              },
+              {
+                "attribute": "title",
+                "superseded": true,
+                "type": "attribute"
+              }
+            ],
+            "type": "computedString",
+            "value": "Back to sign in"
+          },
+          "nodeId": "121",
+          "parentId": "110",
+          "properties": [
+            {
+              "name": "focusable",
+              "value": {
+                "type": "booleanOrUndefined",
+                "value": true
+              }
+            },
+            {
+              "name": "url",
+              "value": {
+                "type": "string",
+                "value": "file:///home/z/projects/draft-398d83e3-3c26-478b-91f6-253ec332e6b0/work/si-chromium/fixtures/pages/signin.html"
+              }
+            }
+          ],
+          "role": {
+            "type": "role",
+            "value": "link"
+          }
+        },
+        {
+          "backendDOMNodeId": 112,
+          "childIds": [
+            "-1000000090"
+          ],
+          "chromeRole": {
+            "type": "internalRole",
+            "value": 158
+          },
+          "ignored": false,
+          "name": {
+            "sources": [
+              {
+                "type": "contents",
+                "value": {
+                  "type": "computedString",
+                  "value": "Reset your password"
+                }
+              }
+            ],
+            "type": "computedString",
+            "value": "Reset your password"
+          },
+          "nodeId": "112",
+          "parentId": "111",
+          "properties": [],
+          "role": {
+            "type": "internalRole",
+            "value": "StaticText"
+          }
+        },
+        {
+          "backendDOMNodeId": 114,
+          "childIds": [
+            "-1000000091"
+          ],
+          "chromeRole": {
+            "type": "internalRole",
+            "value": 158
+          },
+          "ignored": false,
+          "name": {
+            "sources": [
+              {
+                "type": "contents",
+                "value": {
+                  "type": "computedString",
+                  "value": "Enter the email address on the account and we will send a reset link."
+                }
+              }
+            ],
+            "type": "computedString",
+            "value": "Enter the email address on the account and we will send a reset link."
+          },
+          "nodeId": "114",
+          "parentId": "113",
+          "properties": [],
+          "role": {
+            "type": "internalRole",
+            "value": "StaticText"
+          }
+        },
+        {
+          "backendDOMNodeId": 116,
+          "childIds": [
+            "117"
+          ],
+          "chromeRole": {
+            "type": "internalRole",
+            "value": 104
+          },
+          "ignored": false,
+          "name": {
+            "sources": [
+              {
+                "attribute": "aria-labelledby",
+                "type": "relatedElement"
+              },
+              {
+                "attribute": "aria-label",
+                "type": "attribute"
+              },
+              {
+                "attribute": "title",
+                "type": "attribute"
+              }
+            ],
+            "type": "computedString",
+            "value": ""
+          },
+          "nodeId": "116",
+          "parentId": "115",
+          "properties": [],
+          "role": {
+            "type": "internalRole",
+            "value": "LabelText"
+          }
+        },
+        {
+          "backendDOMNodeId": 107,
+          "childIds": [
+            "118"
+          ],
+          "chromeRole": {
+            "type": "internalRole",
+            "value": 170
+          },
+          "ignored": false,
+          "name": {
+            "sources": [
+              {
+                "attribute": "aria-labelledby",
+                "type": "relatedElement"
+              },
+              {
+                "attribute": "aria-label",
+                "type": "attribute"
+              },
+              {
+                "nativeSource": "labelfor",
+                "nativeSourceValue": {
+                  "relatedNodes": [
+                    {
+                      "backendDOMNodeId": 116,
+                      "text": "Email address"
+                    }
+                  ],
+                  "type": "nodeList"
+                },
+                "type": "relatedElement",
+                "value": {
+                  "type": "computedString",
+                  "value": "Email address"
+                }
+              },
+              {
+                "attribute": "title",
+                "superseded": true,
+                "type": "attribute"
+              },
+              {
+                "attribute": "placeholder",
+                "superseded": true,
+                "type": "placeholder"
+              },
+              {
+                "attribute": "aria-placeholder",
+                "superseded": true,
+                "type": "placeholder"
+              },
+              {
+                "attribute": "title",
+                "superseded": true,
+                "type": "attribute"
+              }
+            ],
+            "type": "computedString",
+            "value": "Email address"
+          },
+          "nodeId": "107",
+          "parentId": "115",
+          "properties": [
+            {
+              "name": "invalid",
+              "value": {
+                "type": "token",
+                "value": "false"
+              }
+            },
+            {
+              "name": "focusable",
+              "value": {
+                "type": "booleanOrUndefined",
+                "value": true
+              }
+            },
+            {
+              "name": "editable",
+              "value": {
+                "type": "token",
+                "value": "plaintext"
+              }
+            },
+            {
+              "name": "settable",
+              "value": {
+                "type": "booleanOrUndefined",
+                "value": true
+              }
+            },
+            {
+              "name": "multiline",
+              "value": {
+                "type": "boolean",
+                "value": false
+              }
+            },
+            {
+              "name": "readonly",
+              "value": {
+                "type": "boolean",
+                "value": false
+              }
+            },
+            {
+              "name": "required",
+              "value": {
+                "type": "boolean",
+                "value": true
+              }
+            },
+            {
+              "name": "labelledby",
+              "value": {
+                "relatedNodes": [
+                  {
+                    "backendDOMNodeId": 116,
+                    "text": "Email address"
+                  }
+                ],
+                "type": "nodeList"
+              }
+            }
+          ],
+          "role": {
+            "type": "role",
+            "value": "textbox"
+          }
+        },
+        {
+          "backendDOMNodeId": 119,
+          "childIds": [
+            "120"
+          ],
+          "chromeRole": {
+            "type": "internalRole",
+            "value": 9
+          },
+          "ignored": false,
+          "name": {
+            "sources": [
+              {
+                "attribute": "aria-labelledby",
+                "type": "relatedElement"
+              },
+              {
+                "attribute": "aria-label",
+                "type": "attribute"
+              },
+              {
+                "nativeSource": "label",
+                "type": "relatedElement"
+              },
+              {
+                "type": "contents",
+                "value": {
+                  "type": "computedString",
+                  "value": "Send reset link"
+                }
+              },
+              {
+                "attribute": "title",
+                "superseded": true,
+                "type": "attribute"
+              }
+            ],
+            "type": "computedString",
+            "value": "Send reset link"
+          },
+          "nodeId": "119",
+          "parentId": "115",
+          "properties": [
+            {
+              "name": "invalid",
+              "value": {
+                "type": "token",
+                "value": "false"
+              }
+            },
+            {
+              "name": "focusable",
+              "value": {
+                "type": "booleanOrUndefined",
+                "value": true
+              }
+            }
+          ],
+          "role": {
+            "type": "role",
+            "value": "button"
+          }
+        },
+        {
+          "backendDOMNodeId": 122,
+          "childIds": [
+            "-1000000093"
+          ],
+          "chromeRole": {
+            "type": "internalRole",
+            "value": 158
+          },
+          "ignored": false,
+          "name": {
+            "sources": [
+              {
+                "type": "contents",
+                "value": {
+                  "type": "computedString",
+                  "value": "Back to sign in"
+                }
+              }
+            ],
+            "type": "computedString",
+            "value": "Back to sign in"
+          },
+          "nodeId": "122",
+          "parentId": "121",
+          "properties": [],
+          "role": {
+            "type": "internalRole",
+            "value": "StaticText"
+          }
+        },
+        {
+          "childIds": [],
+          "chromeRole": {
+            "type": "internalRole",
+            "value": 101
+          },
+          "ignored": false,
+          "name": {
+            "type": "computedString",
+            "value": "Reset your password"
+          },
+          "nodeId": "-1000000090",
+          "parentId": "112",
+          "properties": [],
+          "role": {
+            "type": "internalRole",
+            "value": "InlineTextBox"
+          }
+        },
+        {
+          "childIds": [],
+          "chromeRole": {
+            "type": "internalRole",
+            "value": 101
+          },
+          "ignored": false,
+          "name": {
+            "type": "computedString",
+            "value": "Enter the email address on the account and we will send a reset link."
+          },
+          "nodeId": "-1000000091",
+          "parentId": "114",
+          "properties": [],
+          "role": {
+            "type": "internalRole",
+            "value": "InlineTextBox"
+          }
+        },
+        {
+          "backendDOMNodeId": 117,
+          "childIds": [
+            "-1000000092"
+          ],
+          "chromeRole": {
+            "type": "internalRole",
+            "value": 158
+          },
+          "ignored": false,
+          "name": {
+            "sources": [
+              {
+                "type": "contents",
+                "value": {
+                  "type": "computedString",
+                  "value": "Email address"
+                }
+              }
+            ],
+            "type": "computedString",
+            "value": "Email address"
+          },
+          "nodeId": "117",
+          "parentId": "116",
+          "properties": [],
+          "role": {
+            "type": "internalRole",
+            "value": "StaticText"
+          }
+        },
+        {
+          "backendDOMNodeId": 118,
+          "childIds": [],
+          "chromeRole": {
+            "type": "internalRole",
+            "value": 88
+          },
+          "ignored": false,
+          "name": {
+            "sources": [
+              {
+                "attribute": "aria-labelledby",
+                "type": "relatedElement"
+              },
+              {
+                "attribute": "aria-label",
+                "type": "attribute"
+              }
+            ],
+            "type": "computedString",
+            "value": ""
+          },
+          "nodeId": "118",
+          "parentId": "107",
+          "properties": [
+            {
+              "name": "editable",
+              "value": {
+                "type": "token",
+                "value": "plaintext"
+              }
+            }
+          ],
+          "role": {
+            "type": "role",
+            "value": "generic"
+          }
+        },
+        {
+          "backendDOMNodeId": 120,
+          "childIds": [
+            "-1000000087"
+          ],
+          "chromeRole": {
+            "type": "internalRole",
+            "value": 158
+          },
+          "ignored": false,
+          "name": {
+            "sources": [
+              {
+                "type": "contents",
+                "value": {
+                  "type": "computedString",
+                  "value": "Send reset link"
+                }
+              }
+            ],
+            "type": "computedString",
+            "value": "Send reset link"
+          },
+          "nodeId": "120",
+          "parentId": "119",
+          "properties": [],
+          "role": {
+            "type": "internalRole",
+            "value": "StaticText"
+          }
+        },
+        {
+          "childIds": [],
+          "chromeRole": {
+            "type": "internalRole",
+            "value": 101
+          },
+          "ignored": false,
+          "name": {
+            "type": "computedString",
+            "value": "Back to sign in"
+          },
+          "nodeId": "-1000000093",
+          "parentId": "122",
+          "properties": [],
+          "role": {
+            "type": "internalRole",
+            "value": "InlineTextBox"
+          }
+        },
+        {
+          "childIds": [],
+          "chromeRole": {
+            "type": "internalRole",
+            "value": 101
+          },
+          "ignored": false,
+          "name": {
+            "type": "computedString",
+            "value": "Email address"
+          },
+          "nodeId": "-1000000092",
+          "parentId": "117",
+          "properties": [],
+          "role": {
+            "type": "internalRole",
+            "value": "InlineTextBox"
+          }
+        },
+        {
+          "childIds": [],
+          "chromeRole": {
+            "type": "internalRole",
+            "value": 101
+          },
+          "ignored": false,
+          "name": {
+            "type": "computedString",
+            "value": "Send reset link"
+          },
+          "nodeId": "-1000000087",
+          "parentId": "120",
+          "properties": [],
+          "role": {
+            "type": "internalRole",
+            "value": "InlineTextBox"
+          }
+        }
+      ]
+    }
+  ],
+  "dom": [
+    {
+      "attributes": [
+        "action",
+        "/reset-mail",
+        "method",
+        "post"
+      ],
+      "backendNodeId": 115,
+      "nodeName": "FORM"
+    },
+    {
+      "attributes": [
+        "id",
+        "email",
+        "type",
+        "email",
+        "name",
+        "email",
+        "required",
+        ""
+      ],
+      "backendNodeId": 107,
+      "nodeName": "INPUT"
+    },
+    {
+      "attributes": [
+        "type",
+        "submit"
+      ],
+      "backendNodeId": 119,
+      "nodeName": "BUTTON"
+    },
+    {
+      "attributes": [
+        "href",
+        "signin.html"
+      ],
+      "backendNodeId": 121,
+      "nodeName": "A"
+    }
+  ],
+  "frames": [
+    {
+      "id": "EB28316D0F6E06663CAE077CDC339258",
+      "origin": "file://",
+      "parentId": null,
+      "sandboxed": false,
+      "url": "file:///home/z/projects/draft-398d83e3-3c26-478b-91f6-253ec332e6b0/work/si-chromium/fixtures/pages/reset.html"
+    }
+  ],
+  "title": "Reset your password · Example Accounts",
+  "url": "file:///home/z/projects/draft-398d83e3-3c26-478b-91f6-253ec332e6b0/work/si-chromium/fixtures/pages/reset.html"
+}

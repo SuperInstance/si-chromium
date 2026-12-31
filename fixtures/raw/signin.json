@@ -1,7 +1,7 @@
 {
   "ax": [
     {
-      "frameId": "701631F537EC4F27A7EEB986AFA78AD6",
+      "frameId": "EB28316D0F6E06663CAE077CDC339258",
       "nodes": [
         {
           "backendDOMNodeId": 2,
@@ -12,7 +12,7 @@
             "type": "internalRole",
             "value": 144
           },
-          "frameId": "701631F537EC4F27A7EEB986AFA78AD6",
+          "frameId": "EB28316D0F6E06663CAE077CDC339258",
           "ignored": false,
           "name": {
             "sources": [
@@ -793,7 +793,7 @@
               "name": "url",
               "value": {
                 "type": "string",
-                "value": "file:///products"
+                "value": "file:///home/z/projects/draft-398d83e3-3c26-478b-91f6-253ec332e6b0/work/si-chromium/fixtures/pages/products.html"
               }
             }
           ],
@@ -4084,7 +4084,7 @@
     {
       "attributes": [
         "href",
-        "/products"
+        "products.html"
       ],
       "backendNodeId": 16,
       "nodeName": "A"
@@ -4240,7 +4240,7 @@
   ],
   "frames": [
     {
-      "id": "701631F537EC4F27A7EEB986AFA78AD6",
+      "id": "EB28316D0F6E06663CAE077CDC339258",
       "origin": "file://",
       "parentId": null,
       "sandboxed": false,
