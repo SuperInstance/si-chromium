@@ -127,6 +127,11 @@ impl<S: PageSource + Transport> Session<S> {
         &self.snapshot
     }
 
+    /// The transport, for anything the traits do not cover.
+    pub fn source_mut(&mut self) -> &mut S {
+        &mut self.source
+    }
+
     pub fn room(&self) -> &Room {
         &self.room
     }

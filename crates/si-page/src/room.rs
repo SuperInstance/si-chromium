@@ -184,7 +184,7 @@ pub enum Detail {
 }
 
 /// Sizes, for the record and for the benchmark harness.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct RoomStats {
     pub exits_shown: usize,
     pub exits_total: usize,
@@ -362,7 +362,7 @@ pub fn build(snap: &PageSnapshot, goal: Option<&str>, history: Option<&NavHistor
             if e.external {
                 score -= 0.3;
             }
-            if history.is_some_and(|h| h.lookup(&e.url).is_revisit) {
+            if history.is_some_and(|h| h.lookup(&e.url).visited) {
                 score -= 1.0;
             } else if history.is_some_and(|h| h.lookup(&e.url).pattern_times >= 2) {
                 score -= 0.4;

@@ -97,6 +97,13 @@ dependencies = [
 [[package]]
 name = "si-cli"
 version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "si-browser",
+ "si-cdp",
+ "si-page",
+]
 
 [[package]]
 name = "si-page"

@@ -61,8 +61,12 @@ pub struct Visit {
     pub pattern_times: u32,
     /// Steps since the last arrival at this exact document.
     pub steps_since_last: Option<u32>,
-    /// True when this document was already seen: the agent is back.
+    /// True when the agent is back at a document it had already left:
+    /// the second or later arrival.
     pub is_revisit: bool,
+    /// True when the document has been seen at all (including this
+    /// arrival): an exit to it leads somewhere the agent has been.
+    pub visited: bool,
 }
 
 /// The navigation history of one session.
@@ -104,7 +108,7 @@ impl NavHistory {
         while self.trail.len() > self.capacity {
             let _ = self.trail.pop_front();
         }
-        Visit { times, pattern_times, steps_since_last, is_revisit: times > 1 }
+        Visit { times, pattern_times, steps_since_last, is_revisit: times > 1, visited: times >= 1 }
     }
 
     /// What is known about `url` without recording an arrival.
@@ -114,7 +118,8 @@ impl NavHistory {
             times: self.visited.get(&key).copied().unwrap_or(0),
             pattern_times: self.patterns.get(&pattern(url)).copied().unwrap_or(0),
             steps_since_last: self.last_seen.get(&key).map(|last| self.step - last),
-            is_revisit: self.visited.contains_key(&key),
+            is_revisit: self.visited.get(&key).copied().unwrap_or(0) > 1,
+            visited: self.visited.contains_key(&key),
         }
     }
 

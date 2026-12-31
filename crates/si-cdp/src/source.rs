@@ -2,6 +2,7 @@
 
 use crate::browser::Page;
 use crate::rpc::CdpError;
+use crate::replay::ReplayTransport;
 use si_page::source::{PageSource, Scroll, SourceError, Transport};
 
 /// A page in a real browser, driven over the DevTools Protocol.
@@ -80,5 +81,132 @@ impl Transport for CdpSource {
 
     fn text_of(&mut self, backend: u32, max_chars: usize) -> Result<String, SourceError> {
         self.page.text_of(backend, max_chars).map_err(source_error)
+    }
+}
+
+/// How to open a page: live in Chrome, or replayed from recordings.
+#[derive(Clone, Debug, Default)]
+pub struct TransportOptions {
+    /// A recording to serve as the (only) page.
+    pub recording: Option<std::path::PathBuf>,
+    /// A directory of recordings; navigating to a recorded URL shows it.
+    pub recordings_dir: Option<std::path::PathBuf>,
+    /// Where to start, for a live browser or with a recordings directory.
+    pub url: Option<String>,
+    /// Chrome launch options for a live transport.
+    pub launch: crate::browser::LaunchOptions,
+}
+
+/// A page in a real browser or in a set of recordings, behind one type.
+pub enum AnyTransport {
+    /// The browser process is kept alive here: dropping it would kill Chrome.
+    Live { browser: crate::browser::Browser, source: CdpSource },
+    Replay(ReplayTransport),
+}
+
+impl AnyTransport {
+    /// Open a page. Recordings win over a live browser when both are given.
+    pub fn open(opts: &TransportOptions) -> Result<AnyTransport, String> {
+        if let Some(path) = &opts.recording {
+            let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+            let mut replay = ReplayTransport::from_json_text(&text)?;
+            if let Some(url) = &opts.url {
+                si_page::source::Transport::navigate(&mut replay, url).map_err(|e| e.to_string())?;
+            }
+            return Ok(AnyTransport::Replay(replay));
+        }
+        if let Some(dir) = &opts.recordings_dir {
+            let mut recordings = Vec::new();
+            let mut names: Vec<_> = std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?.filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "json")).collect();
+            names.sort();
+            for n in names {
+                let text = std::fs::read_to_string(&n).map_err(|e| format!("{}: {e}", n.display()))?;
+                recordings.push(serde_json::from_str(&text).map_err(|e| format!("{}: {e}", n.display()))?);
+            }
+            let mut replay = ReplayTransport::new(recordings)?;
+            if let Some(url) = &opts.url {
+                si_page::source::Transport::navigate(&mut replay, url).map_err(|e| e.to_string())?;
+            }
+            return Ok(AnyTransport::Replay(replay));
+        }
+        let mut browser = crate::browser::Browser::launch(&opts.launch).map_err(|e| e.to_string())?;
+        let page = browser.new_page().map_err(|e| e.to_string())?;
+        let mut source = CdpSource::new(page).map_err(|e| e.to_string())?;
+        if let Some(url) = &opts.url {
+            si_page::source::Transport::navigate(&mut source, url).map_err(|e| e.to_string())?;
+        }
+        Ok(AnyTransport::Live { browser, source })
+    }
+}
+
+impl PageSource for AnyTransport {
+    fn snapshot(&mut self) -> Result<si_page::PageSnapshot, SourceError> {
+        match self {
+            AnyTransport::Live { source, .. } => source.snapshot(),
+            AnyTransport::Replay(r) => r.snapshot(),
+        }
+    }
+}
+
+impl Transport for AnyTransport {
+    fn navigate(&mut self, url: &str) -> Result<(), SourceError> {
+        match self {
+            AnyTransport::Live { source, .. } => source.navigate(url),
+            AnyTransport::Replay(r) => r.navigate(url),
+        }
+    }
+    fn click(&mut self, backend: u32) -> Result<(), SourceError> {
+        match self {
+            AnyTransport::Live { source, .. } => source.click(backend),
+            AnyTransport::Replay(r) => r.click(backend),
+        }
+    }
+    fn fill(&mut self, backend: u32, text: &str) -> Result<(), SourceError> {
+        match self {
+            AnyTransport::Live { source, .. } => source.fill(backend, text),
+            AnyTransport::Replay(r) => r.fill(backend, text),
+        }
+    }
+    fn select(&mut self, backend: u32, option: &str) -> Result<bool, SourceError> {
+        match self {
+            AnyTransport::Live { source, .. } => source.select(backend, option),
+            AnyTransport::Replay(r) => r.select(backend, option),
+        }
+    }
+    fn press(&mut self, key: &str) -> Result<(), SourceError> {
+        match self {
+            AnyTransport::Live { source, .. } => source.press(key),
+            AnyTransport::Replay(r) => r.press(key),
+        }
+    }
+    fn scroll(&mut self, direction: Scroll, amount: u32) -> Result<(), SourceError> {
+        match self {
+            AnyTransport::Live { source, .. } => source.scroll(direction, amount),
+            AnyTransport::Replay(r) => r.scroll(direction, amount),
+        }
+    }
+    fn back(&mut self) -> Result<(), SourceError> {
+        match self {
+            AnyTransport::Live { source, .. } => source.back(),
+            AnyTransport::Replay(r) => r.back(),
+        }
+    }
+    fn forward(&mut self) -> Result<(), SourceError> {
+        match self {
+            AnyTransport::Live { source, .. } => source.forward(),
+            AnyTransport::Replay(r) => r.forward(),
+        }
+    }
+    fn reload(&mut self) -> Result<(), SourceError> {
+        match self {
+            AnyTransport::Live { source, .. } => source.reload(),
+            AnyTransport::Replay(r) => r.reload(),
+        }
+    }
+    fn text_of(&mut self, backend: u32, max_chars: usize) -> Result<String, SourceError> {
+        match self {
+            AnyTransport::Live { source, .. } => source.text_of(backend, max_chars),
+            AnyTransport::Replay(r) => r.text_of(backend, max_chars),
+        }
     }
 }

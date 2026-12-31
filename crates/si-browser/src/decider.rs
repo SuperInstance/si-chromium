@@ -210,7 +210,15 @@ impl CascadeDecider {
     pub fn new(macros: Vec<crate::macro_lang::Macro>, inner: Box<dyn Decider>) -> CascadeDecider {
         CascadeDecider { macros, inner, used: std::collections::BTreeSet::new() }
     }
+
+    /// Boxed, ready to hand to [`crate::Session::run`].
+    pub fn boxed(macros: Vec<crate::macro_lang::Macro>, inner: Box<dyn Decider>) -> BoxDecider {
+        Box::new(CascadeDecider::new(macros, inner))
+    }
 }
+
+/// A decider chosen at run time.
+pub type BoxDecider = Box<dyn Decider>;
 
 impl Decider for CascadeDecider {
     fn decide(&mut self, turn: &Turn) -> Result<Decision, String> {

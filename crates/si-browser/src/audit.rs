@@ -144,6 +144,12 @@ impl AuditLog {
         self.records.is_empty()
     }
 
+    /// Mutable access, for tooling that edits a log and then re-verifies
+    /// it. Any edit breaks the chain, which is the point of the chain.
+    pub fn records_mut(&mut self) -> &mut Vec<AuditRecord> {
+        &mut self.records
+    }
+
     /// The hash of the last record: pin this, and later logs that do not
     /// extend the same chain are detectable.
     pub fn head(&self) -> String {

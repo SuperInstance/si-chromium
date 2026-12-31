@@ -53,6 +53,11 @@ pub struct ReplayTransport {
 }
 
 impl ReplayTransport {
+    /// Build from one recording's JSON text.
+    pub fn from_json_text(text: &str) -> Result<ReplayTransport, String> {
+        ReplayTransport::new(vec![serde_json::from_str(text).map_err(|e| format!("recording is not JSON: {e}"))?])
+    }
+
     /// Build from recordings; the first one is the page the transport is on.
     pub fn new(recordings: Vec<serde_json::Value>) -> Result<ReplayTransport, String> {
         let mut pages = std::collections::BTreeMap::new();

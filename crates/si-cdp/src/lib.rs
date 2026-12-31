@@ -33,4 +33,4 @@ pub mod ws;
 pub use browser::{Browser, LaunchOptions, Page};
 pub use replay::RecordingSource;
 pub use rpc::{CdpError, Connection, Event};
-pub use source::CdpSource;
+pub use source::{AnyTransport, CdpSource, TransportOptions};
