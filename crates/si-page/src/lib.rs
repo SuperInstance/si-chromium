@@ -17,8 +17,7 @@
 //!   been, forms and controls listed as objects, main text within a budget,
 //!   and the rest one [`room::describe`] call away.
 //!
-//! ```ignore
-//! // enabled once fixtures/raw/signin.json is recorded by `si-browser record`
+//! ```no_run
 //! use si_page::{ingest, room::{self, RoomBudget}, raw::RawPage};
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
 //! let recording: serde_json::Value = serde_json::from_str(include_str!("../../../fixtures/raw/signin.json"))?;

@@ -523,19 +523,32 @@ impl PageSnapshot {
     /// The text of everything under `root`, runs joined by spaces, capped
     /// at `max_chars`.
     pub fn text_under(&self, root: NodeId, max_chars: usize) -> String {
+        self.text_under_skipping(root, max_chars, |_| false)
+    }
+
+    /// Like [`text_under`], but whole subtrees whose root satisfies `skip`
+    /// are left out (a room's text skips forms, whose fields it lists
+    /// separately).
+    pub fn text_under_skipping(&self, root: NodeId, max_chars: usize, skip: impl Fn(&Node) -> bool) -> String {
         let mut out = String::new();
-        for i in self.descendents(root) {
+        let mut stack = vec![root];
+        while let Some(i) = stack.pop() {
             let n = self.node(i);
-            let piece = if n.name.is_empty() { &n.text } else { &n.name };
-            if piece.is_empty() {
+            if i != root && skip(n) {
                 continue;
             }
-            if !out.is_empty() && !out.ends_with(' ') {
-                out.push(' ');
+            let piece = if n.name.is_empty() { &n.text } else { &n.name };
+            if !piece.is_empty() {
+                if !out.is_empty() && !out.ends_with(' ') {
+                    out.push(' ');
+                }
+                out.push_str(piece);
+                if out.chars().count() >= max_chars {
+                    break;
+                }
             }
-            out.push_str(piece);
-            if out.len() >= max_chars {
-                break;
+            for &c in n.children.iter().rev() {
+                stack.push(c);
             }
         }
         truncate_chars(&out, max_chars)

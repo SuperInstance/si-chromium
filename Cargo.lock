@@ -82,6 +82,11 @@ version = "0.1.0"
 [[package]]
 name = "si-cdp"
 version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "si-page",
+]
 
 [[package]]
 name = "si-cli"

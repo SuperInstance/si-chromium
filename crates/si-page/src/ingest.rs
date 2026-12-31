@@ -216,15 +216,6 @@ pub fn build(raw: &RawPage) -> Result<PageSnapshot, IngestError> {
             o.clone()
         }
     };
-    // Fallback for the sandbox flag when the transport could not set it:
-    // an <iframe sandbox> whose resolved src is the frame's URL.
-    let sandbox_srcs: Vec<String> = raw
-        .dom
-        .iter()
-        .filter(|d| d.tag == "IFRAME" && d.attrs.contains_key("sandbox"))
-        .filter_map(|d| d.attrs.get("src"))
-        .map(|s| url::resolve(&raw.frames[root_idx].url, s))
-        .collect();
     let mut order = vec![root_idx];
     order.extend((0..raw.frames.len()).filter(|i| *i != root_idx));
     let mut id_to_index: HashMap<&str, u32> = HashMap::new();
@@ -237,7 +228,7 @@ pub fn build(raw: &RawPage) -> Result<PageSnapshot, IngestError> {
         let parent = f.parent.as_deref().and_then(|p| id_to_index.get(p).copied());
         let trust = if *old_idx == root_idx {
             Trust::Main
-        } else if f.sandboxed || sandbox_srcs.iter().any(|s| s == &f.url) {
+        } else if f.sandboxed {
             Trust::Sandboxed
         } else if !f.origin.is_empty() && f.origin != "://" && f.origin == main_origin {
             Trust::SameOrigin
@@ -270,6 +261,7 @@ pub fn build(raw: &RawPage) -> Result<PageSnapshot, IngestError> {
     let mut credential_fields = 0usize;
     // index of the first node of each tree in `built`, and per-tree maps
     let mut tree_base: Vec<usize> = Vec::new();
+    let _ = &tree_base;
 
     for (frame_id, nodes) in &raw.ax {
         let Some(frame) = id_to_index.get(frame_id.as_str()).copied() else {
@@ -311,6 +303,16 @@ pub fn build(raw: &RawPage) -> Result<PageSnapshot, IngestError> {
                 continue;
             }
             let Some(text) = &n.name else { continue };
+            // A text run's layout box repeats the run's own text; fold it
+            // only when the run above it was not itself a run.
+            if n.role.as_deref() == Some("InlineTextBox") {
+                if let Some(parent) = n.parent_id.as_deref().and_then(|p| by_id.get(p).copied()) {
+                    if matches!(nodes[parent].role.as_deref(), Some("StaticText") | Some("LabelText")) {
+                        dropped += 1;
+                        continue;
+                    }
+                }
+            }
             let target = kept_ancestor[i];
             let Some(t) = target else {
                 dropped += 1;
@@ -332,6 +334,7 @@ pub fn build(raw: &RawPage) -> Result<PageSnapshot, IngestError> {
             folded_runs += 1;
         }
         // pass 3: build kept nodes
+        let mut raw_to_built: HashMap<usize, usize> = HashMap::new();
         for (i, n) in nodes.iter().enumerate() {
             if !keep[i] {
                 if n.ignored {
@@ -353,14 +356,18 @@ pub fn build(raw: &RawPage) -> Result<PageSnapshot, IngestError> {
                 MAX_DESCRIPTION_CHARS,
             );
             let credential = is_credential(&role, &name, fact);
-            let value = match &n.value {
-                Some((kind, v)) if !credential => value_of(kind, v),
-                Some(_) => Value::Redacted,
-                None => Value::None,
+            let value = if credential {
+                Value::Redacted
+            } else {
+                match &n.value {
+                    Some((kind, v)) => value_of(kind, v),
+                    None => Value::None,
+                }
             };
             if credential {
                 credential_fields += 1;
             }
+            raw_to_built.insert(i, built.len());
             built.push(Built {
                 node: Node {
                     id: 0,
@@ -377,7 +384,7 @@ pub fn build(raw: &RawPage) -> Result<PageSnapshot, IngestError> {
                     backend,
                     credential,
                 },
-                raw_parent: kept_ancestor[i].map(|a| tree_base[tree_base.len() - 1] + a),
+                raw_parent: kept_ancestor[i].and_then(|a| raw_to_built.get(&a).copied()),
             });
         }
     }

@@ -17,7 +17,7 @@
 //! [`describe`] or [`text_chunk`] call away, so the first view can stay
 //! small without losing anything for good.
 
-use crate::model::{NodeId, PageSnapshot, Role, Trust, Value};
+use crate::model::{Node, NodeId, PageSnapshot, Role, Trust, Value};
 use crate::nav::NavHistory;
 use crate::rank;
 use crate::url;
@@ -455,9 +455,16 @@ pub fn build(snap: &PageSnapshot, goal: Option<&str>, history: Option<&NavHistor
                 in_form_object[d as usize] = true;
             }
         }
+        // Chrome names a form by concatenating its labels; that is not a
+        // name worth showing when the fields are listed right below it.
         let name = {
             let base = n.label().to_owned();
-            if base.is_empty() { format!("({} fields)", fields.len() + more_fields) } else { base }
+            let repeats_field = fields.iter().any(|f| !f.name.is_empty() && base.contains(f.name.as_str()));
+            if base.is_empty() || base.chars().count() > 40 || (fields.len() >= 2 && repeats_field) {
+                format!("({} fields)", fields.len() + more_fields)
+            } else {
+                base
+            }
         };
         if objects.len() < budget.max_objects {
             is_object[n.id as usize] = true;
@@ -488,7 +495,8 @@ pub fn build(snap: &PageSnapshot, goal: Option<&str>, history: Option<&NavHistor
         let kind = match &n.role {
             Role::Button => Some(ObjectKind::Button),
             r if r.is_field() => Some(ObjectKind::Field),
-            Role::Alert | Role::AlertDialog => Some(ObjectKind::Alert),
+            // alerts are already shown as "!" lines; an object would repeat them
+            Role::Alert | Role::AlertDialog => None,
             Role::Dialog => Some(ObjectKind::Dialog),
             Role::Table => Some(ObjectKind::Table { rows: snap.descendents(n.id).iter().filter(|d| snap.node(**d).role == Role::Row).count() }),
             _ => None,
@@ -514,11 +522,12 @@ pub fn build(snap: &PageSnapshot, goal: Option<&str>, history: Option<&NavHistor
             index.insert(f.id.clone(), n.id);
             fields.push(f);
         }
+        let name = if matches!(kind, ObjectKind::Alert | ObjectKind::Dialog) { String::new() } else { n.label().to_owned() };
         objects.push(Object {
             id,
             node: n.id,
             kind,
-            name: n.label().to_owned(),
+            name,
             text,
             trust: snap.frame(n.frame).trust,
             region: region_of(snap, n.id),
@@ -544,8 +553,9 @@ pub fn build(snap: &PageSnapshot, goal: Option<&str>, history: Option<&NavHistor
     let text_root = main_node.or_else(|| snap.root().map(|r| r.id));
     let (text, text_total) = match text_root {
         Some(r) => {
-            let full = snap.text_under(r, budget.max_text_chars + 1);
-            let total = snap.text_under(r, usize::MAX).chars().count();
+            let skip = |n: &Node| n.role == Role::Form || n.role.is_field() || n.role == Role::LabelText;
+            let full = snap.text_under_skipping(r, budget.max_text_chars + 1, skip);
+            let total = snap.text_under_skipping(r, usize::MAX, skip).chars().count();
             (cut(&full, budget.max_text_chars), total)
         }
         None => (String::new(), 0),
