@@ -299,7 +299,7 @@ pub fn classify(verb: &Verb, snap: &PageSnapshot, room: &Room, focus: &Focus) ->
     let node_of = |id: &str| room.index.get(id).copied();
     let credential_of = |id: &str| node_of(id).map(|n| snap.node(n).credential).unwrap_or(false);
     let role_of = |id: &str| node_of(id).map(|n| snap.node(n).role.clone());
-    let in_form = |id: &str| node_of(id).and_then(|n| snap.form_of(n)).is_some();
+    let first_party = |id: &str| node_of(id).map(|n| snap.frame(snap.node(n).frame).trust.is_first_party()).unwrap_or(true);
     match verb {
         Verb::Look { .. } | Verb::Read { .. } => (Class::Read, None),
         Verb::Back | Verb::Forward | Verb::Reload | Verb::Scroll { .. } => (Class::Navigate, None),
@@ -317,19 +317,24 @@ pub fn classify(verb: &Verb, snap: &PageSnapshot, room: &Room, focus: &Focus) ->
             }
             if n.role == Role::Button {
                 let submits = snap.form_of(node).is_some();
-                if submits || is_commit_name(n.label()) {
+                if submits || is_commit_name(n.label()) || !snap.frame(n.frame).trust.is_first_party() {
                     return (Class::Commit, None);
                 }
             }
             if n.role.is_field() {
-                return (Class::Interact, None);
+                return (if snap.frame(n.frame).trust.is_first_party() { Class::Interact } else { Class::Commit }, None);
             }
             if is_commit_name(n.label()) {
                 return (Class::Commit, None);
             }
             (Class::Interact, None)
         }
+        // acting inside a third-party or sandboxed frame is gated even when
+        // the action looks harmless: the frame's DOM facts are not readable,
+        // so a credential there cannot be recognised as one
+        Verb::Fill { target, .. } if !first_party(target) => (Class::Commit, None),
         Verb::Fill { target, .. } => (if credential_of(target) { Class::Credential } else { Class::Interact }, None),
+        Verb::Select { target, .. } if !first_party(target) => (Class::Commit, None),
         Verb::Select { .. } => (Class::Interact, None),
         Verb::Press { key } => {
             if key == "Enter" && focus.field_in_form {

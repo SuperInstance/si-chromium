@@ -38,6 +38,11 @@ pub struct Policy {
     pub max_steps: usize,
     /// Grants expire after this many steps unless made session-long.
     pub grant_ttl_steps: u32,
+    /// URL schemes the agent may navigate to. `file` is not among them by
+    /// default: an agent that can read local files can copy them into a
+    /// form, and typing into an ordinary field needs no grant. A session
+    /// that *starts* on a local file adds `file` itself.
+    pub allowed_schemes: Vec<String>,
 }
 
 impl Default for Policy {
@@ -58,6 +63,7 @@ impl Policy {
             allowed_hosts: Vec::new(),
             max_steps: 200,
             grant_ttl_steps: 10,
+            allowed_schemes: ["http", "https", "about", "blob", "data"].iter().map(|s| s.to_string()).collect(),
         }
     }
 
@@ -81,7 +87,7 @@ impl Policy {
         if p.scheme.is_empty() || p.scheme == "javascript" {
             return Err(format!("refusing `{url}`: not an http(s) URL"));
         }
-        if !matches!(p.scheme.as_str(), "http" | "https" | "file" | "about" | "data") {
+        if !self.allowed_schemes.iter().any(|s| *s == p.scheme) {
             return Err(format!("refusing `{url}`: scheme {} is not allowed", p.scheme));
         }
         let host = Self::host_of(url);
@@ -295,6 +301,8 @@ mod tests {
         let allow = Policy { allowed_hosts: vec!["docs.example".into()], ..Policy::standard() };
         assert!(allow.check_url("https://docs.example/a").is_ok());
         assert!(allow.check_url("https://example.org/").is_err());
-        assert!(allow.check_url("file:///tmp/x.html").is_ok(), "local files carry no host");
+        assert!(allow.check_url("file:///tmp/x.html").is_err(), "local files are off by default");
+        let local = Policy { allowed_schemes: vec!["file".into()], ..Policy::standard() };
+        assert!(local.check_url("file:///tmp/x.html").is_ok());
     }
 }

@@ -200,11 +200,14 @@ fn open_session(args: &Args, goal: Option<String>) -> Result<Session<AnyTranspor
     let policy = parse_policy(args)?;
     let transport = AnyTransport::open(&transport_opts(args))?;
     let (macros, approvals) = load_macros(args)?;
-    let url_policy = policy.clone();
     let mut session = Session::new(transport, policy, goal).map_err(|e| e.to_string())?;
     // the page the session opens on is held to the same host policy as
-    // every later navigation
-    url_policy.check_url(&session.snapshot().url).map_err(|e| format!("start page refused: {e}"))?;
+    // every later navigation; opening a local file is the operator's
+    // explicit choice and admits `file:` for the session
+    if si_page::url::parse(&session.snapshot().url).scheme == "file" {
+        session.policy.allowed_schemes.push("file".into());
+    }
+    session.policy.check_url(&session.snapshot().url).map_err(|e| format!("start page refused: {e}"))?;
     session.macros = macros;
     session.approvals = approvals;
     Ok(session)

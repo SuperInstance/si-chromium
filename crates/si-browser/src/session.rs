@@ -83,6 +83,9 @@ pub struct Session<S> {
     pub step: usize,
     done: Option<String>,
     tokens_est: usize,
+    /// The document last observed; an action that does not change it is
+    /// not a new arrival.
+    last_key: String,
     recording: Option<Vec<RecordedStep>>,
     /// Macros a decider may ask to run, by name.
     pub macros: Vec<Macro>,
@@ -100,6 +103,13 @@ impl<S: PageSource + Transport> Session<S> {
         history.observe(&snapshot.url);
         let room = room::build(&snapshot, goal.as_deref(), Some(&history), &RoomBudget::default());
         let tokens_est = room.stats.est_tokens;
+        let mut policy = policy;
+        // opening a local file is the operator's explicit choice and admits
+        // `file:` for the session (the CLI relies on the same rule)
+        if si_page::url::parse(&snapshot.url).scheme == "file" && !policy.allowed_schemes.iter().any(|s| s == "file") {
+            policy.allowed_schemes.push("file".into());
+        }
+        let last_key = si_page::nav::normalize(&snapshot.url);
         let session = Session {
             source,
             policy,
@@ -115,6 +125,7 @@ impl<S: PageSource + Transport> Session<S> {
             step: 0,
             done: None,
             tokens_est,
+            last_key,
             recording: None,
             macros: Vec::new(),
             approvals: ApprovalStore::default(),
@@ -169,7 +180,11 @@ impl<S: PageSource + Transport> Session<S> {
     /// Observe the page: snapshot, history, room.
     pub fn observe(&mut self) -> Result<Outcome, SourceError> {
         self.snapshot = self.source.snapshot()?;
-        self.history.observe(&self.snapshot.url);
+        let key = si_page::nav::normalize(&self.snapshot.url);
+        if key != self.last_key {
+            self.last_key = key;
+            self.history.observe(&self.snapshot.url);
+        }
         self.room = room::build(&self.snapshot, self.goal.as_deref(), Some(&self.history), &self.budget);
         self.tokens_est += self.room.stats.est_tokens;
         Ok(Outcome::Observed { text: room::render(&self.room), est_tokens: self.room.stats.est_tokens })
@@ -207,7 +222,8 @@ impl<S: PageSource + Transport> Session<S> {
         let (class, target_url) = classify(&verb, &self.snapshot, &self.room, &self.focus);
         let node_id = verb.target().and_then(|t| self.room.index.get(t)).copied();
         let is_credential_fill = matches!(verb, Verb::Fill { .. }) && node_id.map(|n| self.snapshot.node(n).credential).unwrap_or(false);
-        let verb_text = verb.to_text(is_credential_fill);
+        // URLs in a verb lose their credentials before anything is written
+        let verb_text = si_page::url::redact_text(&verb.to_text(is_credential_fill)).0;
 
         // host policy, before the gate
         if let Some(url) = &target_url {
