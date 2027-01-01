@@ -55,6 +55,18 @@ pub struct ReplayTransport {
     snapshot: si_page::PageSnapshot,
 }
 
+/// How a page is looked up: local files by their name (recordings made
+/// on one machine replay on another, wherever the repository lives), web
+/// pages by their full URL.
+fn page_key(url: &str) -> String {
+    let p = si_page::url::parse(url);
+    if p.scheme == "file" {
+        p.path.rsplit('/').next().unwrap_or("").to_owned()
+    } else {
+        si_page::nav::normalize(url)
+    }
+}
+
 impl ReplayTransport {
     /// Build from one recording's JSON text.
     pub fn from_json_text(text: &str) -> Result<ReplayTransport, String> {
@@ -70,14 +82,11 @@ impl ReplayTransport {
         for r in recordings {
             let src = RecordingSource::from_json(r)?;
             let url = src.snapshot.url.clone();
-            pages.insert(si_page::nav::normalize(&url), src.snapshot);
+            pages.insert(page_key(&url), src.snapshot);
             order.push(url);
         }
         let current = order.first().cloned().ok_or("no recordings")?;
-        let snapshot = pages
-            .get(&si_page::nav::normalize(&current))
-            .cloned()
-            .ok_or("no recordings")?;
+        let snapshot = pages.get(&page_key(&current)).cloned().ok_or("no recordings")?;
         Ok(ReplayTransport {
             pages,
             history: vec![current.clone()],
@@ -123,7 +132,7 @@ impl ReplayTransport {
     fn load(&mut self, url: &str) {
         self.current = url.to_owned();
         self.history.push(url.to_owned());
-        self.snapshot = match self.pages.get(&si_page::nav::normalize(url)) {
+        self.snapshot = match self.pages.get(&page_key(url)) {
             Some(s) => s.clone(),
             None => Self::blank(url),
         };
@@ -213,7 +222,7 @@ impl si_page::source::Transport for ReplayTransport {
         self.history.pop();
         let previous = self.history.last().cloned().unwrap_or_default();
         self.current = previous.clone();
-        self.snapshot = match self.pages.get(&si_page::nav::normalize(&previous)) {
+        self.snapshot = match self.pages.get(&page_key(&previous)) {
             Some(s) => s.clone(),
             None => Self::blank(&previous),
         };
