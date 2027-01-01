@@ -1,0 +1,5 @@
+# The Chromium release this kit is pinned to. It is the version the
+# recordings in fixtures/raw were made with (Chrome for Testing
+# 159.0.8154.112, DevTools Protocol 1.3), so what the tests replay is what
+# the build speaks. Move the pin deliberately: re-record, re-run, re-bench.
+159.0.8154.112

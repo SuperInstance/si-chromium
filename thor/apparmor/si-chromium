@@ -1,0 +1,13 @@
+# AppArmor profile that lets the built browser use unprivileged user
+# namespaces, which Chrome's sandbox needs on Ubuntu 24.04 and later.
+# T-5: unverified. Install:
+#   sudo cp thor/apparmor/si-chromium /etc/apparmor.d/si-chromium
+#   sudo apparmor_parser -r /etc/apparmor.d/si-chromium
+# Adjust the path to where thor/build.sh put the binary.
+abi <abi/4.0>,
+include <tunables/global>
+
+profile si-chromium /path/to/thor/out/chromium/out/thor/** flags=(unconfined) {
+  userns,
+  include if exists <local/si-chromium>
+}

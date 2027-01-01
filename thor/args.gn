@@ -1,0 +1,25 @@
+# Build arguments for a Thor (arm64, Jetson). Copy to out/thor/args.gn or
+# pass with `--args`. T-2: unverified on hardware; every line says why it
+# is here so a failure on the Thor can be traced to a choice.
+target_cpu = "arm64"
+is_debug = false
+is_component_build = false
+# Symbols cost disk and time; level 1 keeps backtraces readable.
+symbol_level = 1
+# Thin LTO makes linking slow and memory hungry on 14 cores; turn it on
+# later for a release build if the benchmark pays for it.
+use_thin_lto = false
+# Chrome's plugin warnings are for upstream style; a downstream build
+# should not stop on them.
+treat_warnings_as_errors = false
+clang_use_chrome_plugins = false
+# Not needed on a headless-first agent browser.
+enable_nacl = false
+chrome_pgo_phase = 0
+# The V4L2 video path exists on Linux; harmless when the decoder is absent.
+# T-3: NVIDIA's decoder exposes V4L2, but whether Chromium's stateless
+# decoder accepts Jetson's formats is untested here.
+use_v4l2_codec = true
+# H.264/AAC are patent-encumbered; enable only if you accept the licences.
+proprietary_codecs = false
+ffmpeg_branding = "Chromium"
