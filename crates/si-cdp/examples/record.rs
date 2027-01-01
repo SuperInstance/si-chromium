@@ -29,7 +29,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .file_stem()
             .map(|s| s.to_string_lossy().to_string())
             .unwrap_or_else(|| "page".into())
-            .replace(|c: char| !c.is_ascii_alphanumeric() && c != '-' && c != '_', "_");
+            .replace(
+                |c: char| !c.is_ascii_alphanumeric() && c != '-' && c != '_',
+                "_",
+            );
         let path = out_dir.join(format!("{name}.json"));
         std::fs::write(&path, serde_json::to_string_pretty(&recording)?)?;
         let raw = si_page::raw::RawPage::from_json(&recording)?;

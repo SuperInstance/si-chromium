@@ -132,7 +132,9 @@ fn read_head(stream: &mut TcpStream) -> Option<String> {
 
 fn serve(mut stream: TcpStream, state: Arc<Mutex<State>>) {
     stream.set_read_timeout(Some(Duration::from_secs(120))).ok();
-    let Some(head) = read_head(&mut stream) else { return };
+    let Some(head) = read_head(&mut stream) else {
+        return;
+    };
     let request_line = head.lines().next().unwrap_or_default().to_owned();
     if request_line.contains("/json/") {
         let port = stream.local_addr().map(|a| a.port()).unwrap_or(0);
@@ -188,7 +190,9 @@ fn serve(mut stream: TcpStream, state: Arc<Mutex<State>>) {
 }
 
 fn recording_of(page: &MockPage) -> Value {
-    page.recording.clone().unwrap_or_else(|| json!({ "title": page.title, "url": page.url, "frames": [], "ax": [], "dom": [] }))
+    page.recording.clone().unwrap_or_else(
+        || json!({ "title": page.title, "url": page.url, "frames": [], "ax": [], "dom": [] }),
+    )
 }
 
 fn handle(text: &str, state: &Arc<Mutex<State>>) -> String {
@@ -197,9 +201,16 @@ fn handle(text: &str, state: &Arc<Mutex<State>>) -> String {
         Err(e) => return json!({ "id": Value::Null, "error": { "code": -32700, "message": e.to_string() } }).to_string(),
     };
     let id = msg.get("id").cloned().unwrap_or(Value::Null);
-    let method = msg.get("method").and_then(Value::as_str).unwrap_or_default().to_owned();
+    let method = msg
+        .get("method")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned();
     let params = msg.get("params").cloned().unwrap_or(json!({}));
-    let session = msg.get("sessionId").and_then(Value::as_str).map(str::to_owned);
+    let session = msg
+        .get("sessionId")
+        .and_then(Value::as_str)
+        .map(str::to_owned);
     let mut st = state.lock().unwrap_or_else(|e| e.into_inner());
     st.calls.push((method.clone(), params.clone()));
     let outcome = match dispatch(&mut st, &method, &params, session.as_deref()) {
@@ -216,21 +227,41 @@ fn dispatch(st: &mut State, method: &str, params: &Value, session: Option<&str>)
         "Target.createTarget" => {
             st.next_id += 1;
             let target_id = format!("t{}", st.next_id);
-            st.pages.push(MockPage { target_id: target_id.clone(), session: String::new(), url: "about:blank".into(), title: String::new(), recording: None, history_index: 0 });
+            st.pages.push(MockPage {
+                target_id: target_id.clone(),
+                session: String::new(),
+                url: "about:blank".into(),
+                title: String::new(),
+                recording: None,
+                history_index: 0,
+            });
             Ok(json!({ "targetId": target_id }))
         }
         "Target.attachToTarget" => {
-            let target_id = params.get("targetId").and_then(Value::as_str).unwrap_or_default();
+            let target_id = params
+                .get("targetId")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
             st.next_id += 1;
             let session_id = format!("s{}", st.next_id);
-            let page = st.pages.iter_mut().find(|p| p.target_id == target_id).ok_or((-32602, format!("unknown target {target_id}")))?;
+            let page = st
+                .pages
+                .iter_mut()
+                .find(|p| p.target_id == target_id)
+                .ok_or((-32602, format!("unknown target {target_id}")))?;
             page.session = session_id.clone();
             Ok(json!({ "sessionId": session_id }))
         }
         "Target.closeTarget" => Ok(json!({ "success": true })),
-        _ if session.is_none() => Err((-32601, format!("mock browser does not implement {method}"))),
+        _ if session.is_none() => {
+            Err((-32601, format!("mock browser does not implement {method}")))
+        }
         _ => {
-            let index = st.pages.iter().position(|p| p.session == session.unwrap_or_default()).ok_or((-32602, "unknown session".to_owned()))?;
+            let index = st
+                .pages
+                .iter()
+                .position(|p| p.session == session.unwrap_or_default())
+                .ok_or((-32602, "unknown session".to_owned()))?;
             let recordings = &st.recordings;
             let page = &mut st.pages[index];
             page_command(page, recordings, method, params)
@@ -238,23 +269,46 @@ fn dispatch(st: &mut State, method: &str, params: &Value, session: Option<&str>)
     }
 }
 
-fn page_command(page: &mut MockPage, recordings: &BTreeMap<String, Value>, method: &str, params: &Value) -> RpcResult {
+fn page_command(
+    page: &mut MockPage,
+    recordings: &BTreeMap<String, Value>,
+    method: &str,
+    params: &Value,
+) -> RpcResult {
     match method {
-        "Page.enable" | "DOM.enable" | "Accessibility.enable" | "Runtime.enable" | "Network.enable" => Ok(json!({})),
+        "Page.enable"
+        | "DOM.enable"
+        | "Accessibility.enable"
+        | "Runtime.enable"
+        | "Network.enable" => Ok(json!({})),
         "Page.navigate" => {
-            page.url = params.get("url").and_then(Value::as_str).unwrap_or_default().to_owned();
+            page.url = params
+                .get("url")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned();
             page.history_index = 1;
             if let Some(rec) = recordings.get(&page.url).cloned() {
-                page.title = rec.get("title").and_then(Value::as_str).unwrap_or_default().to_owned();
+                page.title = rec
+                    .get("title")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_owned();
                 page.recording = Some(rec);
             }
             Ok(json!({ "frameId": "f0" }))
         }
         "Page.getFrameTree" => {
             let rec = recording_of(page);
-            let mut frames: Vec<Value> = rec.get("frames").and_then(Value::as_array).cloned().unwrap_or_default();
+            let mut frames: Vec<Value> = rec
+                .get("frames")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
             if frames.is_empty() {
-                frames.push(json!({ "id": "f0", "url": page.url, "securityOrigin": "", "origin": "" }));
+                frames.push(
+                    json!({ "id": "f0", "url": page.url, "securityOrigin": "", "origin": "" }),
+                );
             }
             // recordings store the origin as `origin`; the protocol calls it `securityOrigin`
             let as_protocol = |f: &Value| {
@@ -264,11 +318,18 @@ fn page_command(page: &mut MockPage, recordings: &BTreeMap<String, Value>, metho
             };
             let mut root = as_protocol(&frames[0]);
             root["url"] = json!(page.url);
-            let children: Vec<Value> = frames.iter().skip(1).map(|f| json!({ "frame": as_protocol(f), "childFrames": [] })).collect();
+            let children: Vec<Value> = frames
+                .iter()
+                .skip(1)
+                .map(|f| json!({ "frame": as_protocol(f), "childFrames": [] }))
+                .collect();
             Ok(json!({ "frameTree": { "frame": root, "childFrames": children } }))
         }
         "Runtime.evaluate" => {
-            let expr = params.get("expression").and_then(Value::as_str).unwrap_or_default();
+            let expr = params
+                .get("expression")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
             let value = if expr.contains("readyState") {
                 json!("complete")
             } else if expr.contains("document.title") {
@@ -283,7 +344,10 @@ fn page_command(page: &mut MockPage, recordings: &BTreeMap<String, Value>, metho
         "Runtime.callFunctionOn" => Ok(json!({ "result": { "type": "boolean", "value": true } })),
         "Accessibility.getFullAXTree" => {
             let rec = recording_of(page);
-            let frame_id = params.get("frameId").and_then(Value::as_str).unwrap_or_default();
+            let frame_id = params
+                .get("frameId")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
             let nodes = rec
                 .get("ax")
                 .and_then(Value::as_array)
@@ -308,15 +372,21 @@ fn page_command(page: &mut MockPage, recordings: &BTreeMap<String, Value>, metho
                         .collect()
                 })
                 .unwrap_or_default();
-            Ok(json!({ "root": { "nodeName": "#document", "documentURL": page.url, "backendNodeId": 1, "children": children, "shadowRoots": [], "attributes": [] } }))
+            Ok(
+                json!({ "root": { "nodeName": "#document", "documentURL": page.url, "backendNodeId": 1, "children": children, "shadowRoots": [], "attributes": [] } }),
+            )
         }
         "DOM.scrollIntoViewIfNeeded" | "DOM.focus" => Ok(json!({})),
-        "DOM.getContentQuads" => Ok(json!({ "quads": [[10.0, 10.0, 110.0, 10.0, 110.0, 40.0, 10.0, 40.0]] })),
+        "DOM.getContentQuads" => {
+            Ok(json!({ "quads": [[10.0, 10.0, 110.0, 10.0, 110.0, 40.0, 10.0, 40.0]] }))
+        }
         "DOM.resolveNode" => Ok(json!({ "object": { "objectId": "o1" } })),
-        "Page.getNavigationHistory" => Ok(json!({ "currentIndex": page.history_index, "entries": [ { "id": 0, "url": "about:blank" }, { "id": 1, "url": page.url } ] })),
+        "Page.getNavigationHistory" => Ok(
+            json!({ "currentIndex": page.history_index, "entries": [ { "id": 0, "url": "about:blank" }, { "id": 1, "url": page.url } ] }),
+        ),
         "Page.navigateToHistoryEntry" => {
             let entry = params.get("entryId").and_then(Value::as_i64).unwrap_or(1);
-            if entry < 0 || entry > 1 {
+            if !(0..=1).contains(&entry) {
                 return Err((-32000, "no such history entry".to_owned()));
             }
             page.history_index = entry;
@@ -340,9 +410,20 @@ impl MockBrowser {
         let port = listener.local_addr()?.port();
         let recordings: BTreeMap<String, Value> = recordings
             .into_iter()
-            .map(|r| (r.get("url").and_then(Value::as_str).unwrap_or_default().to_owned(), r))
+            .map(|r| {
+                (
+                    r.get("url")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default()
+                        .to_owned(),
+                    r,
+                )
+            })
             .collect();
-        let state = Arc::new(Mutex::new(State { recordings, ..State::default() }));
+        let state = Arc::new(Mutex::new(State {
+            recordings,
+            ..State::default()
+        }));
         let stop = Arc::new(AtomicBool::new(false));
         let (state2, stop2) = (Arc::clone(&state), Arc::clone(&stop));
         let handle = std::thread::spawn(move || {
@@ -357,12 +438,19 @@ impl MockBrowser {
                         let state = Arc::clone(&state2);
                         std::thread::spawn(move || serve(stream, state));
                     }
-                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => std::thread::sleep(Duration::from_millis(20)),
+                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                        std::thread::sleep(Duration::from_millis(20))
+                    }
                     Err(_) => return,
                 }
             }
         });
-        Ok(MockBrowser { url: format!("ws://127.0.0.1:{port}/devtools/browser/mock"), state, stop, handle: Some(handle) })
+        Ok(MockBrowser {
+            url: format!("ws://127.0.0.1:{port}/devtools/browser/mock"),
+            state,
+            stop,
+            handle: Some(handle),
+        })
     }
 
     /// Start a mock browser with one recording.
@@ -372,12 +460,22 @@ impl MockBrowser {
 
     /// Every command the mock received, in order.
     pub fn calls(&self) -> Vec<(String, Value)> {
-        self.state.lock().unwrap_or_else(|e| e.into_inner()).calls.clone()
+        self.state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .calls
+            .clone()
     }
 
     /// The current URL of each page, in creation order.
     pub fn page_urls(&self) -> Vec<String> {
-        self.state.lock().unwrap_or_else(|e| e.into_inner()).pages.iter().map(|p| p.url.clone()).collect()
+        self.state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .pages
+            .iter()
+            .map(|p| p.url.clone())
+            .collect()
     }
 }
 

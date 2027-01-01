@@ -38,12 +38,24 @@ pub fn pattern(url: &str) -> String {
             path.push_str(&seg.to_ascii_lowercase());
         }
     }
-    let keys: Vec<String> = p.query.iter().map(|(k, _)| k.to_ascii_lowercase()).collect();
+    let keys: Vec<String> = p
+        .query
+        .iter()
+        .map(|(k, _)| k.to_ascii_lowercase())
+        .collect();
     let mut keys = keys;
     keys.sort();
     keys.dedup();
     if p.scheme == "data" || p.scheme == "about" {
-        return format!("{}:{}", p.scheme, if p.scheme == "about" { p.path.as_str() } else { "" });
+        return format!(
+            "{}:{}",
+            p.scheme,
+            if p.scheme == "about" {
+                p.path.as_str()
+            } else {
+                ""
+            }
+        );
     }
     if keys.is_empty() {
         format!("{}{}", p.origin(), path)
@@ -83,7 +95,10 @@ pub struct NavHistory {
 impl NavHistory {
     /// A history that remembers the last `capacity` documents in its trail.
     pub fn new(capacity: usize) -> NavHistory {
-        NavHistory { capacity: capacity.max(1), ..NavHistory::default() }
+        NavHistory {
+            capacity: capacity.max(1),
+            ..NavHistory::default()
+        }
     }
 
     /// The number of documents observed.
@@ -108,7 +123,13 @@ impl NavHistory {
         while self.trail.len() > self.capacity {
             let _ = self.trail.pop_front();
         }
-        Visit { times, pattern_times, steps_since_last, is_revisit: times > 1, visited: times >= 1 }
+        Visit {
+            times,
+            pattern_times,
+            steps_since_last,
+            is_revisit: times > 1,
+            visited: times >= 1,
+        }
     }
 
     /// What is known about `url` without recording an arrival.
@@ -149,16 +170,28 @@ mod tests {
 
     #[test]
     fn normalize_ignores_fragments_and_query_order() {
-        assert_eq!(normalize("https://x.org/a?b=2&a=1#top"), "https://x.org/a?a=1&b=2");
+        assert_eq!(
+            normalize("https://x.org/a?b=2&a=1#top"),
+            "https://x.org/a?a=1&b=2"
+        );
         assert_eq!(normalize("https://x.org/a"), "https://x.org/a");
     }
 
     #[test]
     fn pattern_collapses_ids_and_hex_and_query_values() {
         assert_eq!(pattern("https://x.org/issues/12"), "https://x.org/issues/N");
-        assert_eq!(pattern("https://x.org/issues/341?state=open"), "https://x.org/issues/N?state");
-        assert_eq!(pattern("https://x.org/commit/0123456789abcdef"), "https://x.org/commit/X");
-        assert_ne!(pattern("https://x.org/settings"), pattern("https://x.org/issues/1"));
+        assert_eq!(
+            pattern("https://x.org/issues/341?state=open"),
+            "https://x.org/issues/N?state"
+        );
+        assert_eq!(
+            pattern("https://x.org/commit/0123456789abcdef"),
+            "https://x.org/commit/X"
+        );
+        assert_ne!(
+            pattern("https://x.org/settings"),
+            pattern("https://x.org/issues/1")
+        );
     }
 
     #[test]

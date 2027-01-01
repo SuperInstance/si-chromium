@@ -73,12 +73,22 @@ impl Connection {
     /// Connect to `ws://host:port/path`.
     pub fn connect(url: &str, timeout: Duration) -> Result<Connection, CdpError> {
         let ws = WebSocket::connect(url, timeout)?;
-        Ok(Connection { ws, next_id: 0, events: VecDeque::new(), timeout })
+        Ok(Connection {
+            ws,
+            next_id: 0,
+            events: VecDeque::new(),
+            timeout,
+        })
     }
 
     /// Build a connection over an existing socket (for tests and mocks).
     pub fn from_websocket(ws: WebSocket, timeout: Duration) -> Connection {
-        Connection { ws, next_id: 0, events: VecDeque::new(), timeout }
+        Connection {
+            ws,
+            next_id: 0,
+            events: VecDeque::new(),
+            timeout,
+        }
     }
 
     /// The timeout used for commands from now on.
@@ -89,7 +99,12 @@ impl Connection {
     }
 
     /// Send one command and wait for its response.
-    pub fn call(&mut self, method: &str, params: Value, session: Option<&str>) -> Result<Value, CdpError> {
+    pub fn call(
+        &mut self,
+        method: &str,
+        params: Value,
+        session: Option<&str>,
+    ) -> Result<Value, CdpError> {
         self.next_id += 1;
         let id = self.next_id;
         let mut msg = json!({ "id": id, "method": method, "params": params });
@@ -100,12 +115,17 @@ impl Connection {
         self.ws.send_text(&msg.to_string())?;
         loop {
             let text = self.ws.recv_text()?;
-            let v: Value = serde_json::from_str(&text).map_err(|e| CdpError::Shape(format!("response is not JSON: {e}")))?;
+            let v: Value = serde_json::from_str(&text)
+                .map_err(|e| CdpError::Shape(format!("response is not JSON: {e}")))?;
             match v.get("id").and_then(Value::as_u64) {
                 Some(response_id) if response_id == id => {
                     if let Some(err) = v.get("error") {
                         let code = err.get("code").and_then(Value::as_i64).unwrap_or(0);
-                        let message = err.get("message").and_then(Value::as_str).unwrap_or("unknown error").to_owned();
+                        let message = err
+                            .get("message")
+                            .and_then(Value::as_str)
+                            .unwrap_or("unknown error")
+                            .to_owned();
                         return Err(CdpError::Chrome(code, message));
                     }
                     return Ok(v.get("result").cloned().unwrap_or(Value::Null));
@@ -116,8 +136,15 @@ impl Connection {
                 }
                 None => {
                     self.events.push_back(Event {
-                        session: v.get("sessionId").and_then(Value::as_str).map(str::to_owned),
-                        method: v.get("method").and_then(Value::as_str).unwrap_or_default().to_owned(),
+                        session: v
+                            .get("sessionId")
+                            .and_then(Value::as_str)
+                            .map(str::to_owned),
+                        method: v
+                            .get("method")
+                            .and_then(Value::as_str)
+                            .unwrap_or_default()
+                            .to_owned(),
                         params: v.get("params").cloned().unwrap_or(Value::Null),
                     });
                 }
@@ -126,7 +153,12 @@ impl Connection {
     }
 
     /// Send a command on a session.
-    pub fn call_session(&mut self, session: &str, method: &str, params: Value) -> Result<Value, CdpError> {
+    pub fn call_session(
+        &mut self,
+        session: &str,
+        method: &str,
+        params: Value,
+    ) -> Result<Value, CdpError> {
         self.call(method, params, Some(session))
     }
 
@@ -150,7 +182,11 @@ impl Connection {
     /// Wait for an event named `method` (any session) for up to `timeout`.
     pub fn wait_event(&mut self, method: &str, timeout: Duration) -> Result<Event, CdpError> {
         if let Some(i) = self.events.iter().position(|e| e.method == method) {
-            return Ok(self.events.remove(i).unwrap_or_else(|| Event { session: None, method: String::new(), params: Value::Null }));
+            return Ok(self.events.remove(i).unwrap_or_else(|| Event {
+                session: None,
+                method: String::new(),
+                params: Value::Null,
+            }));
         }
         let deadline = std::time::Instant::now() + timeout;
         loop {
@@ -160,10 +196,18 @@ impl Connection {
             }
             self.ws.set_timeout(left)?;
             let text = self.ws.recv_text()?;
-            let v: Value = serde_json::from_str(&text).map_err(|e| CdpError::Shape(format!("event is not JSON: {e}")))?;
+            let v: Value = serde_json::from_str(&text)
+                .map_err(|e| CdpError::Shape(format!("event is not JSON: {e}")))?;
             let event = Event {
-                session: v.get("sessionId").and_then(Value::as_str).map(str::to_owned),
-                method: v.get("method").and_then(Value::as_str).unwrap_or_default().to_owned(),
+                session: v
+                    .get("sessionId")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned),
+                method: v
+                    .get("method")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_owned(),
                 params: v.get("params").cloned().unwrap_or(Value::Null),
             };
             if event.method == method {

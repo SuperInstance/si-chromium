@@ -62,7 +62,10 @@ pub struct ScriptedDecider {
 impl ScriptedDecider {
     pub fn new(mut script: Vec<Result<Verb, (Class, String)>>) -> ScriptedDecider {
         script.reverse(); // `decide` pops from the end, so scripts run in the order given
-        ScriptedDecider { script, name: "scripted".into() }
+        ScriptedDecider {
+            script,
+            name: "scripted".into(),
+        }
     }
 
     /// From lines of verb text; a line `need <class> <why>` asks for a grant.
@@ -74,7 +77,11 @@ impl ScriptedDecider {
                     Ok(v) => Ok(v),
                     Err(_) => {
                         let mut parts = l.splitn(3, char::is_whitespace);
-                        let (word, class, why) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""), parts.next().unwrap_or(""));
+                        let (word, class, why) = (
+                            parts.next().unwrap_or(""),
+                            parts.next().unwrap_or(""),
+                            parts.next().unwrap_or(""),
+                        );
                         if word == "need" {
                             Err((Class::parse(class).unwrap_or(Class::Commit), why.to_owned()))
                         } else {
@@ -92,7 +99,9 @@ impl Decider for ScriptedDecider {
         match self.script.pop() {
             Some(Ok(v)) => Ok(Decision::Verb(v)),
             Some(Err((c, why))) => Ok(Decision::NeedGrant(c, why)),
-            None => Ok(Decision::Verb(Verb::Done { summary: format!("script exhausted at {}", turn.url) })),
+            None => Ok(Decision::Verb(Verb::Done {
+                summary: format!("script exhausted at {}", turn.url),
+            })),
         }
     }
 
@@ -109,11 +118,14 @@ impl Decider for HeuristicDecider {
     fn decide(&mut self, turn: &Turn) -> Result<Decision, String> {
         let current = si_page::nav::normalize(turn.url);
         for e in &turn.room.exits {
-            if e.rank == 1 && e.trust.is_first_party() && si_page::nav::normalize(&e.url) != current {
+            if e.rank == 1 && e.trust.is_first_party() && si_page::nav::normalize(&e.url) != current
+            {
                 return Ok(Decision::Verb(Verb::Go { exit: e.id.clone() }));
             }
         }
-        Ok(Decision::Verb(Verb::Done { summary: "no promising exit left".into() }))
+        Ok(Decision::Verb(Verb::Done {
+            summary: "no promising exit left".into(),
+        }))
     }
 
     fn name(&self) -> &str {
@@ -138,7 +150,14 @@ pub struct HttpDecider {
 
 impl HttpDecider {
     pub fn new(endpoint: &str, model: &str) -> HttpDecider {
-        HttpDecider { endpoint: endpoint.trim_end_matches('/').to_owned() + "/v1/chat/completions", model: model.to_owned(), max_tokens: 96, temperature: 0.0, calls: 0, last_answer: None }
+        HttpDecider {
+            endpoint: endpoint.trim_end_matches('/').to_owned() + "/v1/chat/completions",
+            model: model.to_owned(),
+            max_tokens: 96,
+            temperature: 0.0,
+            calls: 0,
+            last_answer: None,
+        }
     }
 }
 
@@ -161,11 +180,17 @@ impl Decider for HttpDecider {
                 { "role": "user", "content": user }
             ]
         });
-        let (status, text) = http::post_json(&self.endpoint, &body, std::time::Duration::from_secs(120)).map_err(|e| format!("model endpoint: {e}"))?;
+        let (status, text) =
+            http::post_json(&self.endpoint, &body, std::time::Duration::from_secs(120))
+                .map_err(|e| format!("model endpoint: {e}"))?;
         if status != 200 {
-            return Err(format!("model endpoint answered {status}: {}", text.chars().take(200).collect::<String>()));
+            return Err(format!(
+                "model endpoint answered {status}: {}",
+                text.chars().take(200).collect::<String>()
+            ));
         }
-        let v: serde_json::Value = serde_json::from_str(&text).map_err(|e| format!("model answer is not JSON: {e}"))?;
+        let v: serde_json::Value =
+            serde_json::from_str(&text).map_err(|e| format!("model answer is not JSON: {e}"))?;
         let answer = v
             .pointer("/choices/0/message/content")
             .and_then(|c| c.as_str())
@@ -176,14 +201,21 @@ impl Decider for HttpDecider {
         // the first line that is a verb or a grant request wins
         let mut last_err = String::new();
         for raw_line in answer.lines() {
-            let line = raw_line.trim().trim_start_matches('`').trim_end_matches('`').trim();
+            let line = raw_line
+                .trim()
+                .trim_start_matches('`')
+                .trim_end_matches('`')
+                .trim();
             if line.is_empty() {
                 continue;
             }
             let mut parts = line.splitn(3, char::is_whitespace);
             if parts.next() == Some("need") {
                 if let Some(class) = parts.next().and_then(Class::parse) {
-                    return Ok(Decision::NeedGrant(class, parts.next().unwrap_or("").to_owned()));
+                    return Ok(Decision::NeedGrant(
+                        class,
+                        parts.next().unwrap_or("").to_owned(),
+                    ));
                 }
             }
             match Verb::parse(line) {
@@ -191,7 +223,10 @@ impl Decider for HttpDecider {
                 Err(e) => last_err = e.to_string(),
             }
         }
-        Err(format!("the model's answer was not a verb ({last_err}): {}", answer.chars().take(120).collect::<String>()))
+        Err(format!(
+            "the model's answer was not a verb ({last_err}): {}",
+            answer.chars().take(120).collect::<String>()
+        ))
     }
 
     fn name(&self) -> &str {
@@ -208,7 +243,11 @@ pub struct CascadeDecider {
 
 impl CascadeDecider {
     pub fn new(macros: Vec<crate::macro_lang::Macro>, inner: Box<dyn Decider>) -> CascadeDecider {
-        CascadeDecider { macros, inner, used: std::collections::BTreeSet::new() }
+        CascadeDecider {
+            macros,
+            inner,
+            used: std::collections::BTreeSet::new(),
+        }
     }
 
     /// Boxed, ready to hand to [`crate::Session::run`].
@@ -242,31 +281,75 @@ mod tests {
     use si_page::room::RoomBudget;
 
     fn turn<'a>(room: &'a Room, snap: &'a PageSnapshot, text: &'a String) -> Turn<'a> {
-        Turn { step: 0, goal: None, room_text: text, url: &snap.url, room, snapshot: snap, hint: None }
+        Turn {
+            step: 0,
+            goal: None,
+            room_text: text,
+            url: &snap.url,
+            room,
+            snapshot: snap,
+            hint: None,
+        }
     }
 
     #[test]
     fn heuristic_follows_the_best_ranked_exit() {
-        let recording: serde_json::Value = serde_json::from_str(include_str!("../../../fixtures/raw/signin.json")).unwrap();
+        let recording: serde_json::Value =
+            serde_json::from_str(include_str!("../../../fixtures/raw/signin.json")).unwrap();
         let src = si_cdp::RecordingSource::from_json(recording).unwrap();
-        let text = si_page::room::render(&si_page::room::build(&src.snapshot, Some("reset a forgotten password"), None, &RoomBudget::default()));
-        let room = si_page::room::build(&src.snapshot, Some("reset a forgotten password"), None, &RoomBudget::default());
+        let text = si_page::room::render(&si_page::room::build(
+            &src.snapshot,
+            Some("reset a forgotten password"),
+            None,
+            &RoomBudget::default(),
+        ));
+        let room = si_page::room::build(
+            &src.snapshot,
+            Some("reset a forgotten password"),
+            None,
+            &RoomBudget::default(),
+        );
         let mut d = HeuristicDecider;
-        assert_eq!(d.decide(&turn(&room, &src.snapshot, &text)).unwrap(), Decision::Verb(Verb::Go { exit: "e6".into() }));
-        let room = si_page::room::build(&src.snapshot, Some("buy a boat"), None, &RoomBudget::default());
-        assert!(matches!(d.decide(&turn(&room, &src.snapshot, &text)).unwrap(), Decision::Verb(Verb::Done { .. })));
+        assert_eq!(
+            d.decide(&turn(&room, &src.snapshot, &text)).unwrap(),
+            Decision::Verb(Verb::Go { exit: "e6".into() })
+        );
+        let room = si_page::room::build(
+            &src.snapshot,
+            Some("buy a boat"),
+            None,
+            &RoomBudget::default(),
+        );
+        assert!(matches!(
+            d.decide(&turn(&room, &src.snapshot, &text)).unwrap(),
+            Decision::Verb(Verb::Done { .. })
+        ));
     }
 
     #[test]
     fn scripted_decider_runs_out() {
-        let mut d = ScriptedDecider::from_lines(&["look", "need commit the form is ready", "go e1"]);
-        let recording: serde_json::Value = serde_json::from_str(include_str!("../../../fixtures/raw/child.json")).unwrap();
+        let mut d =
+            ScriptedDecider::from_lines(&["look", "need commit the form is ready", "go e1"]);
+        let recording: serde_json::Value =
+            serde_json::from_str(include_str!("../../../fixtures/raw/child.json")).unwrap();
         let src = si_cdp::RecordingSource::from_json(recording).unwrap();
         let room = si_page::room::build(&src.snapshot, None, None, &RoomBudget::default());
         let text = String::new();
-        assert!(matches!(d.decide(&turn(&room, &src.snapshot, &text)).unwrap(), Decision::Verb(Verb::Look { .. })));
-        assert_eq!(d.decide(&turn(&room, &src.snapshot, &text)).unwrap(), Decision::NeedGrant(Class::Commit, "the form is ready".into()));
-        assert!(matches!(d.decide(&turn(&room, &src.snapshot, &text)).unwrap(), Decision::Verb(Verb::Go { .. })));
-        assert!(matches!(d.decide(&turn(&room, &src.snapshot, &text)).unwrap(), Decision::Verb(Verb::Done { .. })));
+        assert!(matches!(
+            d.decide(&turn(&room, &src.snapshot, &text)).unwrap(),
+            Decision::Verb(Verb::Look { .. })
+        ));
+        assert_eq!(
+            d.decide(&turn(&room, &src.snapshot, &text)).unwrap(),
+            Decision::NeedGrant(Class::Commit, "the form is ready".into())
+        );
+        assert!(matches!(
+            d.decide(&turn(&room, &src.snapshot, &text)).unwrap(),
+            Decision::Verb(Verb::Go { .. })
+        ));
+        assert!(matches!(
+            d.decide(&turn(&room, &src.snapshot, &text)).unwrap(),
+            Decision::Verb(Verb::Done { .. })
+        ));
     }
 }

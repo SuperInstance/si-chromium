@@ -21,6 +21,7 @@ mod args;
 mod wire;
 
 use args::{print_json, Args};
+use serde_json::json;
 use si_browser::decider::{BoxDecider, Decider};
 use si_browser::gate::{Policy, Scope};
 use si_browser::macro_lang::{ApprovalStore, Macro};
@@ -28,7 +29,6 @@ use si_browser::session::Outcome;
 use si_browser::verb::{Class, Verb};
 use si_browser::Session;
 use si_cdp::{AnyTransport, LaunchOptions, TransportOptions};
-use serde_json::json;
 use std::io::BufRead;
 use std::path::{Path, PathBuf};
 
@@ -64,7 +64,11 @@ fn fail(message: impl std::fmt::Display) -> ! {
     let text = message.to_string();
     eprintln!("{}", json!({ "error": text }));
     // a typo on the command line is a usage error (exit 2), not a failure
-    if text.starts_with("unknown flag") || text.starts_with("unknown command") || text.starts_with("usage") || text.starts_with("unknown decider") {
+    if text.starts_with("unknown flag")
+        || text.starts_with("unknown command")
+        || text.starts_with("usage")
+        || text.starts_with("unknown decider")
+    {
         std::process::exit(2);
     }
     std::process::exit(1);
@@ -134,7 +138,11 @@ fn parse_policy(args: &Args) -> Result<Policy, String> {
         }
     };
     for c in args.all("allow") {
-        let class = Class::parse(c).ok_or_else(|| format!("--allow {c}: not a class (read, navigate, interact, credential, commit, download)"))?;
+        let class = Class::parse(c).ok_or_else(|| {
+            format!(
+                "--allow {c}: not a class (read, navigate, interact, credential, commit, download)"
+            )
+        })?;
         policy.allowed.insert(class);
         policy.blocked.remove(&class);
     }
@@ -153,7 +161,12 @@ fn parse_policy(args: &Args) -> Result<Policy, String> {
 fn load_macros(args: &Args) -> Result<(Vec<Macro>, ApprovalStore), String> {
     let mut macros = Vec::new();
     if let Some(dir) = args.get("macros") {
-        let mut paths: Vec<PathBuf> = std::fs::read_dir(dir).map_err(|e| format!("{dir}: {e}"))?.filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "json")).collect();
+        let mut paths: Vec<PathBuf> = std::fs::read_dir(dir)
+            .map_err(|e| format!("{dir}: {e}"))?
+            .filter_map(|e| e.ok())
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|x| x == "json"))
+            .collect();
         paths.sort();
         for p in paths {
             macros.push(Macro::load(&p)?);
@@ -175,9 +188,13 @@ fn save_approvals(args: &Args, store: &ApprovalStore) -> Result<(), String> {
 
 fn parse_scope(s: &str) -> Result<Scope, String> {
     match s.split_once(':') {
-        Some(("class", c)) => Class::parse(c).map(Scope::Class).ok_or_else(|| format!("unknown class {c}")),
+        Some(("class", c)) => Class::parse(c)
+            .map(Scope::Class)
+            .ok_or_else(|| format!("unknown class {c}")),
         Some(("target", t)) => Ok(Scope::Target(t.to_owned())),
-        _ => Class::parse(s).map(Scope::Class).ok_or_else(|| format!("scope must be class:NAME or target:ID, not {s}")),
+        _ => Class::parse(s)
+            .map(Scope::Class)
+            .ok_or_else(|| format!("scope must be class:NAME or target:ID, not {s}")),
     }
 }
 
@@ -185,13 +202,24 @@ fn make_decider(args: &Args) -> Result<BoxDecider, String> {
     let (macros, _) = load_macros(args)?;
     let inner: Box<dyn Decider> = match args.get("decider").unwrap_or("heuristic") {
         "heuristic" => Box::new(si_browser::decider::HeuristicDecider),
-        d if d.starts_with("http://") => Box::new(si_browser::decider::HttpDecider::new(d, args.get("model").unwrap_or("local"))),
+        d if d.starts_with("http://") => Box::new(si_browser::decider::HttpDecider::new(
+            d,
+            args.get("model").unwrap_or("local"),
+        )),
         d if let Some(path) = d.strip_prefix("scripted:") => {
             let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
-            let lines: Vec<&str> = text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')).collect();
+            let lines: Vec<&str> = text
+                .lines()
+                .map(str::trim)
+                .filter(|l| !l.is_empty() && !l.starts_with('#'))
+                .collect();
             Box::new(si_browser::decider::ScriptedDecider::from_lines(&lines))
         }
-        other => return Err(format!("--decider {other}: use heuristic, http://host:port or scripted:FILE")),
+        other => {
+            return Err(format!(
+                "--decider {other}: use heuristic, http://host:port or scripted:FILE"
+            ))
+        }
     };
     Ok(si_browser::decider::CascadeDecider::boxed(macros, inner))
 }
@@ -207,7 +235,10 @@ fn open_session(args: &Args, goal: Option<String>) -> Result<Session<AnyTranspor
     if si_page::url::parse(&session.snapshot().url).scheme == "file" {
         session.policy.allowed_schemes.push("file".into());
     }
-    session.policy.check_url(&session.snapshot().url).map_err(|e| format!("start page refused: {e}"))?;
+    session
+        .policy
+        .check_url(&session.snapshot().url)
+        .map_err(|e| format!("start page refused: {e}"))?;
     session.macros = macros;
     session.approvals = approvals;
     Ok(session)
@@ -256,7 +287,13 @@ fn room(args: &Args) -> CliResult {
         }));
     } else {
         print!("{text}");
-        eprintln!("-- raw {} nodes -> kept {}; room {} chars, ~{} tokens (estimate)", session.snapshot().stats.raw_nodes, session.snapshot().stats.kept_nodes, session.room().stats.rendered_chars, session.room().stats.est_tokens);
+        eprintln!(
+            "-- raw {} nodes -> kept {}; room {} chars, ~{} tokens (estimate)",
+            session.snapshot().stats.raw_nodes,
+            session.snapshot().stats.kept_nodes,
+            session.room().stats.rendered_chars,
+            session.room().stats.est_tokens
+        );
     }
     Ok(())
 }
@@ -280,13 +317,28 @@ fn record(args: &Args) -> CliResult {
         page.navigate(url).map_err(|e| e.to_string())?;
         let recording = page.recording().map_err(|e| e.to_string())?;
         let p = si_page::url::parse(url);
-        let mut slug = if p.host.is_empty() { "page".to_owned() } else { p.host.clone() };
-        slug.push_str(&p.path.replace('/', "_").chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-').take(60).collect::<String>());
+        let mut slug = if p.host.is_empty() {
+            "page".to_owned()
+        } else {
+            p.host.clone()
+        };
+        slug.push_str(
+            &p.path
+                .replace('/', "_")
+                .chars()
+                .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
+                .take(60)
+                .collect::<String>(),
+        );
         if slug.ends_with('_') {
             slug.pop();
         }
         let path = out_dir.join(format!("{slug}.json"));
-        std::fs::write(&path, serde_json::to_string_pretty(&recording).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+        std::fs::write(
+            &path,
+            serde_json::to_string_pretty(&recording).map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string())?;
         written.push(path.to_string_lossy().to_string());
     }
     print_json(&json!({ "recorded": written, "browser": browser.version.browser }));
@@ -295,18 +347,39 @@ fn record(args: &Args) -> CliResult {
 
 fn run(args: &Args) -> CliResult {
     let mut known = TRANSPORT_FLAGS.to_vec();
-    known.extend(["goal", "decider", "model", "json", "audit", "verbose", "macros", "approvals", "policy", "allow", "block-host", "allow-host", "max-steps"]);
+    known.extend([
+        "goal",
+        "decider",
+        "model",
+        "json",
+        "audit",
+        "verbose",
+        "macros",
+        "approvals",
+        "policy",
+        "allow",
+        "block-host",
+        "allow-host",
+        "max-steps",
+    ]);
     args.check(&known)?;
     let goal = args.get("goal").map(str::to_owned);
-    let max_steps = args.get("max-steps").map(|n| n.parse::<usize>()).transpose().map_err(|_| "--max-steps needs a number")?;
+    let max_steps = args
+        .get("max-steps")
+        .map(|n| n.parse::<usize>())
+        .transpose()
+        .map_err(|_| "--max-steps needs a number")?;
     let mut session = open_session(args, goal)?;
     if args.has("verbose") {
         eprintln!("{}", si_page::room::render(session.room()));
     }
     let mut decider = make_decider(args)?;
-    let report = session.run(decider.as_mut(), max_steps).map_err(|e| e.to_string())?;
+    let report = session
+        .run(decider.as_mut(), max_steps)
+        .map_err(|e| e.to_string())?;
     if let Some(path) = args.get("audit") {
-        std::fs::write(path, format!("{}\n", session.audit().to_jsonl())).map_err(|e| e.to_string())?;
+        std::fs::write(path, format!("{}\n", session.audit().to_jsonl()))
+            .map_err(|e| e.to_string())?;
     }
     let mut report_json = serde_json::to_value(&report).map_err(|e| e.to_string())?;
     report_json["decider"] = json!(decider.name());
@@ -315,7 +388,10 @@ fn run(args: &Args) -> CliResult {
     if args.has("json") {
         print_json(&report_json);
     } else {
-        println!("status: {}  steps: {}  url: {}", report.status, report.steps, report.url);
+        println!(
+            "status: {}  steps: {}  url: {}",
+            report.status, report.steps, report.url
+        );
         if let Some(s) = &report.summary {
             println!("summary: {s}");
         }
@@ -328,7 +404,11 @@ fn run(args: &Args) -> CliResult {
         for r in &report.refused {
             println!("refused: {r}");
         }
-        println!("tokens (estimate): {}  audit head: {}", report.tokens_est, &report.audit_head[..16]);
+        println!(
+            "tokens (estimate): {}  audit head: {}",
+            report.tokens_est,
+            &report.audit_head[..16]
+        );
     }
     Ok(())
 }
@@ -339,8 +419,16 @@ fn macro_cmd(args: &Args) -> CliResult {
             let mut known = TRANSPORT_FLAGS.to_vec();
             known.extend(["step", "arg"]);
             args.check(&known)?;
-            let name = args.positional.get(1).ok_or("usage: macro record <name> <out.json> --url URL --step VERB...")?.clone();
-            let out = args.positional.get(2).ok_or("usage: macro record <name> <out.json> --url URL --step VERB...")?.clone();
+            let name = args
+                .positional
+                .get(1)
+                .ok_or("usage: macro record <name> <out.json> --url URL --step VERB...")?
+                .clone();
+            let out = args
+                .positional
+                .get(2)
+                .ok_or("usage: macro record <name> <out.json> --url URL --step VERB...")?
+                .clone();
             let steps = args.all("step");
             if steps.is_empty() {
                 return Err("macro record needs at least one --step".into());
@@ -353,38 +441,74 @@ fn macro_cmd(args: &Args) -> CliResult {
             session.record_start();
             for step in steps {
                 let verb = Verb::parse(step).map_err(|e| e.to_string())?;
-                if let Outcome::Refused { reason, .. } | Outcome::Failed { error: reason, .. } = session.act(verb).map_err(|e| e.to_string())? {
+                if let Outcome::Refused { reason, .. } | Outcome::Failed { error: reason, .. } =
+                    session.act(verb).map_err(|e| e.to_string())?
+                {
                     return Err(format!("step `{step}` failed while recording: {reason}"));
                 }
             }
             let recorded = session.record_stop().unwrap_or_default();
-            let start = transport_opts(args).url.clone().or_else(|| session.snapshot().url.lines().next().map(str::to_owned)).unwrap_or_default();
+            let start = transport_opts(args)
+                .url
+                .clone()
+                .or_else(|| session.snapshot().url.lines().next().map(str::to_owned))
+                .unwrap_or_default();
             let m = Macro::compile(&name, &start, recorded);
             m.save(Path::new(&out)).map_err(|e| e.to_string())?;
-            print_json(&json!({ "name": m.name, "steps": m.steps.len(), "gated": m.gated_classes().iter().map(|c| c.as_str()).collect::<Vec<_>>(), "hash": m.hash, "file": out }));
+            print_json(
+                &json!({ "name": m.name, "steps": m.steps.len(), "gated": m.gated_classes().iter().map(|c| c.as_str()).collect::<Vec<_>>(), "hash": m.hash, "file": out }),
+            );
             Ok(())
         }
         Some("run") => {
-            let file = args.positional.get(1).ok_or("usage: macro run <file.json>")?.clone();
+            let file = args
+                .positional
+                .get(1)
+                .ok_or("usage: macro run <file.json>")?
+                .clone();
             let m = Macro::load(Path::new(&file))?;
             let mut known = TRANSPORT_FLAGS.to_vec();
-            known.extend(["arg", "approvals", "json", "policy", "allow", "block-host", "allow-host"]);
+            known.extend([
+                "arg",
+                "approvals",
+                "json",
+                "policy",
+                "allow",
+                "block-host",
+                "allow-host",
+            ]);
             args.check(&known)?;
             let mut session = open_session(args, None)?;
             let mut macro_args = std::collections::BTreeMap::new();
             for a in args.all("arg") {
-                let (k, v) = a.split_once('=').ok_or_else(|| format!("--arg {a}: expected k=v"))?;
+                let (k, v) = a
+                    .split_once('=')
+                    .ok_or_else(|| format!("--arg {a}: expected k=v"))?;
                 macro_args.insert(k.to_owned(), v.to_owned());
             }
             let approvals = match args.get("approvals") {
                 Some(f) => ApprovalStore::load(Path::new(f)),
                 None => session.approvals.clone(),
             };
-            let result = session.run_macro(&m, &approvals, &macro_args).map_err(|e| e.to_string())?;
+            let result = session
+                .run_macro(&m, &approvals, &macro_args)
+                .map_err(|e| e.to_string())?;
             if args.has("json") {
                 print_json(&serde_json::to_value(&result).map_err(|e| e.to_string())?);
             } else {
-                println!("{}", if result.completed { format!("macro {} completed ({} steps)", result.name, result.steps) } else { format!("macro {} stopped at step {:?}: {}", result.name, result.failed_at.map(|i| i + 1), result.reason.unwrap_or_default()) });
+                println!(
+                    "{}",
+                    if result.completed {
+                        format!("macro {} completed ({} steps)", result.name, result.steps)
+                    } else {
+                        format!(
+                            "macro {} stopped at step {:?}: {}",
+                            result.name,
+                            result.failed_at.map(|i| i + 1),
+                            result.reason.unwrap_or_default()
+                        )
+                    }
+                );
             }
             if !result.completed {
                 std::process::exit(1);
@@ -392,7 +516,10 @@ fn macro_cmd(args: &Args) -> CliResult {
             Ok(())
         }
         Some("approve") => {
-            let file = args.positional.get(1).ok_or("usage: macro approve <file.json> [--approvals FILE]")?;
+            let file = args
+                .positional
+                .get(1)
+                .ok_or("usage: macro approve <file.json> [--approvals FILE]")?;
             let m = Macro::load(Path::new(file))?;
             let mut store = match args.get("approvals") {
                 Some(f) => ApprovalStore::load(Path::new(f)),
@@ -400,12 +527,19 @@ fn macro_cmd(args: &Args) -> CliResult {
             };
             store.approve(&m);
             save_approvals(args, &store)?;
-            print_json(&json!({ "approved": m.name, "gated": m.gated_classes().iter().map(|c| c.as_str()).collect::<Vec<_>>(), "hash": m.hash, "store": args.get("approvals").unwrap_or("(in memory only; pass --approvals FILE to persist)") }));
+            print_json(
+                &json!({ "approved": m.name, "gated": m.gated_classes().iter().map(|c| c.as_str()).collect::<Vec<_>>(), "hash": m.hash, "store": args.get("approvals").unwrap_or("(in memory only; pass --approvals FILE to persist)") }),
+            );
             Ok(())
         }
         Some("list") => {
             let dir = args.positional.get(1).map(String::as_str).unwrap_or(".");
-            let mut paths: Vec<PathBuf> = std::fs::read_dir(dir).map_err(|e| format!("{dir}: {e}"))?.filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "json")).collect();
+            let mut paths: Vec<PathBuf> = std::fs::read_dir(dir)
+                .map_err(|e| format!("{dir}: {e}"))?
+                .filter_map(|e| e.ok())
+                .map(|e| e.path())
+                .filter(|p| p.extension().is_some_and(|x| x == "json"))
+                .collect();
             paths.sort();
             let mut rows = Vec::new();
             for p in paths {
@@ -425,7 +559,12 @@ fn bench(args: &Args) -> CliResult {
     args.check(&["recordings", "goal", "json"])?;
     let mut paths: Vec<PathBuf> = args.positional.iter().map(PathBuf::from).collect();
     if let Some(dir) = args.get("recordings") {
-        let mut more: Vec<PathBuf> = std::fs::read_dir(dir).map_err(|e| format!("{dir}: {e}"))?.filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "json")).collect();
+        let mut more: Vec<PathBuf> = std::fs::read_dir(dir)
+            .map_err(|e| format!("{dir}: {e}"))?
+            .filter_map(|e| e.ok())
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|x| x == "json"))
+            .collect();
         paths.append(&mut more);
     }
     paths.sort();
@@ -437,8 +576,14 @@ fn bench(args: &Args) -> CliResult {
     let (mut raw_bytes, mut room_chars, mut raw_nodes, mut kept) = (0usize, 0usize, 0usize, 0usize);
     for p in &paths {
         let text = std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()))?;
-        let src = si_cdp::RecordingSource::from_json_text(&text).map_err(|e| format!("{}: {e}", p.display()))?;
-        let room = si_page::room::build(&src.snapshot, goal, None, &si_page::room::RoomBudget::default());
+        let src = si_cdp::RecordingSource::from_json_text(&text)
+            .map_err(|e| format!("{}: {e}", p.display()))?;
+        let room = si_page::room::build(
+            &src.snapshot,
+            goal,
+            None,
+            &si_page::room::RoomBudget::default(),
+        );
         raw_bytes += text.len();
         room_chars += room.stats.rendered_chars;
         raw_nodes += src.snapshot.stats.raw_nodes;
@@ -473,18 +618,38 @@ fn bench(args: &Args) -> CliResult {
         print_json(&json!({ "pages": rows, "summary": summary }));
         return Ok(());
     }
-    println!("{:<14} {:>9} {:>10} {:>9} {:>9} {:>7} {:>7}", "page", "raw nodes", "kept", "AX bytes", "room chars", "~tokens", "frames");
+    println!(
+        "{:<14} {:>9} {:>10} {:>9} {:>9} {:>7} {:>7}",
+        "page", "raw nodes", "kept", "AX bytes", "room chars", "~tokens", "frames"
+    );
     for r in &rows {
-        println!("{:<14} {:>9} {:>10} {:>9} {:>9} {:>7} {:>7}", r["page"].as_str().unwrap_or(""), r["raw_nodes"], r["kept_nodes"], r["ax_json_bytes"], r["room_chars"], r["est_tokens"], r["frames"]);
+        println!(
+            "{:<14} {:>9} {:>10} {:>9} {:>9} {:>7} {:>7}",
+            r["page"].as_str().unwrap_or(""),
+            r["raw_nodes"],
+            r["kept_nodes"],
+            r["ax_json_bytes"],
+            r["room_chars"],
+            r["est_tokens"],
+            r["frames"]
+        );
     }
-    println!("{}", serde_json::to_string_pretty(&summary).unwrap_or_default());
+    println!(
+        "{}",
+        serde_json::to_string_pretty(&summary).unwrap_or_default()
+    );
     Ok(())
 }
 
 fn conformance(args: &Args) -> CliResult {
     args.check(&["fixtures", "json"])?;
     let dir = PathBuf::from(args.get("fixtures").unwrap_or("fixtures/raw"));
-    let mut paths: Vec<PathBuf> = std::fs::read_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?.filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "json")).collect();
+    let mut paths: Vec<PathBuf> = std::fs::read_dir(&dir)
+        .map_err(|e| format!("{}: {e}", dir.display()))?
+        .filter_map(|e| e.ok())
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "json"))
+        .collect();
     paths.sort();
     let mut checks: Vec<serde_json::Value> = Vec::new();
     let mut pass = 0;
@@ -500,21 +665,34 @@ fn conformance(args: &Args) -> CliResult {
     // C1: every fixture ingests, and the mock browser serves the same snapshot
     for p in &paths {
         let text = std::fs::read_to_string(p).map_err(|e| e.to_string())?;
-        let v: serde_json::Value = serde_json::from_str(&text).map_err(|e| format!("{}: {e}", p.display()))?;
+        let v: serde_json::Value =
+            serde_json::from_str(&text).map_err(|e| format!("{}: {e}", p.display()))?;
         let direct = si_cdp::RecordingSource::from_json(v.clone());
-        let name = p.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+        let name = p
+            .file_name()
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_default();
         match direct {
             Ok(d) => {
                 let mock = si_cdp::mock::MockBrowser::start_one(v).map_err(|e| e.to_string())?;
                 let same = (|| -> Result<bool, String> {
-                    let mut browser = si_cdp::Browser::connect(&mock.url).map_err(|e| e.to_string())?;
+                    let mut browser =
+                        si_cdp::Browser::connect(&mock.url).map_err(|e| e.to_string())?;
                     let mut page = browser.new_page().map_err(|e| e.to_string())?;
                     page.enable().map_err(|e| e.to_string())?;
                     page.navigate(&d.snapshot.url).map_err(|e| e.to_string())?;
-                    let wire = si_page::ingest::build(&page.capture().map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+                    let wire = si_page::ingest::build(&page.capture().map_err(|e| e.to_string())?)
+                        .map_err(|e| e.to_string())?;
                     Ok(wire == d.snapshot)
                 })();
-                check(&format!("C1 {name}"), same.unwrap_or(false), format!("{} raw nodes, {} credentials", d.snapshot.stats.raw_nodes, d.snapshot.stats.credential_fields));
+                check(
+                    &format!("C1 {name}"),
+                    same.unwrap_or(false),
+                    format!(
+                        "{} raw nodes, {} credentials",
+                        d.snapshot.stats.raw_nodes, d.snapshot.stats.credential_fields
+                    ),
+                );
             }
             Err(e) => check(&format!("C1 {name}"), false, e),
         }
@@ -524,22 +702,40 @@ fn conformance(args: &Args) -> CliResult {
         use si_browser::gate::{Decision, Gate};
         let policy = Policy::standard();
         let mut gate = Gate::new();
-        let ok = gate.check(Class::Commit, Some("b1"), &policy) == Decision::NeedGrant(Class::Commit)
+        let ok = gate.check(Class::Commit, Some("b1"), &policy)
+            == Decision::NeedGrant(Class::Commit)
             && gate.check(Class::Read, None, &policy) == Decision::Allow
             && gate.abort("test").is_ok()
             && gate.check(Class::Navigate, None, &policy) == Decision::Latched("test".into())
             && gate.check(Class::Read, None, &policy) == Decision::Allow
             && gate.clear_abort();
-        check("C2 gate order (need grant, allow read, latch, read still allowed)", ok, String::new());
+        check(
+            "C2 gate order (need grant, allow read, latch, read still allowed)",
+            ok,
+            String::new(),
+        );
     }
     // C3: a credential never reaches the audit log
     {
-        let transport = AnyTransport::open(&TransportOptions { recording: Some(dir.join("signin.json")), ..Default::default() }).map_err(|e| e.to_string())?;
-        let mut session = Session::new(transport, Policy::permissive(), None).map_err(|e| e.to_string())?;
-        session.act(Verb::parse("fill i2 hunter2").unwrap()).map_err(|e| e.to_string())?;
+        let transport = AnyTransport::open(&TransportOptions {
+            recording: Some(dir.join("signin.json")),
+            ..Default::default()
+        })
+        .map_err(|e| e.to_string())?;
+        let mut session =
+            Session::new(transport, Policy::permissive(), None).map_err(|e| e.to_string())?;
+        session
+            .act(Verb::parse("fill i2 hunter2").unwrap())
+            .map_err(|e| e.to_string())?;
         let log = session.audit().to_jsonl();
-        let ok = !log.contains("hunter2") && log.contains("[redacted, 7 chars]") && session.audit().verify().is_ok();
-        check("C3 credential value stays out of the audit chain", ok, String::new());
+        let ok = !log.contains("hunter2")
+            && log.contains("[redacted, 7 chars]")
+            && session.audit().verify().is_ok();
+        check(
+            "C3 credential value stays out of the audit chain",
+            ok,
+            String::new(),
+        );
     }
     // C4: tampering is detected
     {
@@ -547,14 +743,28 @@ fn conformance(args: &Args) -> CliResult {
         log.record("look", "read", "allowed", None, "https://x/");
         let mut copy = log.clone();
         copy.records_mut()[0].verb = "click b1".into();
-        check("C4 an edited audit record fails verification", log.verify().is_ok() && copy.verify().is_err(), String::new());
+        check(
+            "C4 an edited audit record fails verification",
+            log.verify().is_ok() && copy.verify().is_err(),
+            String::new(),
+        );
     }
-    let report = json!({ "pass": pass, "fail": fail_count, "checks": checks, "fixtures": paths.len() });
+    let report =
+        json!({ "pass": pass, "fail": fail_count, "checks": checks, "fixtures": paths.len() });
     if args.has("json") {
         print_json(&report);
     } else {
         for c in &checks {
-            println!("[{}] {} {}", if c["pass"].as_bool().unwrap_or(false) { "PASS" } else { "FAIL" }, c["id"].as_str().unwrap_or(""), c["detail"].as_str().unwrap_or(""));
+            println!(
+                "[{}] {} {}",
+                if c["pass"].as_bool().unwrap_or(false) {
+                    "PASS"
+                } else {
+                    "FAIL"
+                },
+                c["id"].as_str().unwrap_or(""),
+                c["detail"].as_str().unwrap_or("")
+            );
         }
         println!("{} passed, {} failed", pass, fail_count);
     }

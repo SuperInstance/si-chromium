@@ -102,10 +102,25 @@ impl Macro {
                 if !r.title_after.is_empty() && !matches!(r.action, Action::Click) {
                     expect.title_contains = Some(r.title_after.chars().take(40).collect());
                 }
-                MacroStep { anchor: r.anchor.clone(), action: r.action.clone(), expect: if expect == Expect::default() { None } else { Some(expect) }, class: r.class }
+                MacroStep {
+                    anchor: r.anchor.clone(),
+                    action: r.action.clone(),
+                    expect: if expect == Expect::default() {
+                        None
+                    } else {
+                        Some(expect)
+                    },
+                    class: r.class,
+                }
             })
             .collect();
-        let mut m = Macro { name: name.to_owned(), version: 1, start_url_prefix: start_url.to_owned(), steps, hash: String::new() };
+        let mut m = Macro {
+            name: name.to_owned(),
+            version: 1,
+            start_url_prefix: start_url.to_owned(),
+            steps,
+            hash: String::new(),
+        };
         m.hash = m.compute_hash();
         m
     }
@@ -132,21 +147,32 @@ impl Macro {
 
     /// The classes in the macro that need a grant.
     pub fn gated_classes(&self) -> BTreeSet<Class> {
-        self.steps.iter().map(|s| s.class).filter(|c| !matches!(c, Class::Read | Class::Navigate | Class::Interact)).collect()
+        self.steps
+            .iter()
+            .map(|s| s.class)
+            .filter(|c| !matches!(c, Class::Read | Class::Navigate | Class::Interact))
+            .collect()
     }
 
     /// Write the macro to a JSON file.
     pub fn save(&self, path: &Path) -> std::io::Result<()> {
-        std::fs::write(path, serde_json::to_string_pretty(self).expect("serializable"))
+        std::fs::write(
+            path,
+            serde_json::to_string_pretty(self).expect("serializable"),
+        )
     }
 
     /// Read a macro from a JSON file; refuses one whose hash does not
     /// match its content.
     pub fn load(path: &Path) -> Result<Macro, String> {
         let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
-        let m: Macro = serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
+        let m: Macro =
+            serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
         if !m.is_sealed() {
-            return Err(format!("{}: hash does not match its content; re-record or re-approve it", path.display()));
+            return Err(format!(
+                "{}: hash does not match its content; re-record or re-approve it",
+                path.display()
+            ));
         }
         Ok(m)
     }
@@ -163,7 +189,8 @@ fn path_tail(url: &str) -> String {
 
 /// Resolve an anchor to a room id on the current page.
 pub fn resolve(anchor: &Anchor, snap: &PageSnapshot, room: &Room) -> Option<String> {
-    let by_node: std::collections::BTreeMap<si_page::NodeId, &String> = room.index.iter().map(|(id, n)| (*n, id)).collect();
+    let by_node: std::collections::BTreeMap<si_page::NodeId, &String> =
+        room.index.iter().map(|(id, n)| (*n, id)).collect();
     for n in &snap.nodes {
         if !n.role.as_str().eq_ignore_ascii_case(&anchor.role) {
             continue;
@@ -214,11 +241,17 @@ pub struct ApprovalStore {
 
 impl ApprovalStore {
     pub fn load(path: &Path) -> ApprovalStore {
-        std::fs::read_to_string(path).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+        std::fs::read_to_string(path)
+            .ok()
+            .and_then(|t| serde_json::from_str(&t).ok())
+            .unwrap_or_default()
     }
 
     pub fn save(&self, path: &Path) -> std::io::Result<()> {
-        std::fs::write(path, serde_json::to_string_pretty(self).expect("serializable"))
+        std::fs::write(
+            path,
+            serde_json::to_string_pretty(self).expect("serializable"),
+        )
     }
 
     pub fn approve(&mut self, m: &Macro) {
@@ -255,7 +288,11 @@ mod tests {
             "signin",
             "file:///signin.html",
             vec![RecordedStep {
-                anchor: Anchor { role: "textbox".into(), name: "Username or email address".into(), href: None },
+                anchor: Anchor {
+                    role: "textbox".into(),
+                    name: "Username or email address".into(),
+                    href: None,
+                },
                 action: Action::Fill("{{email}}".into()),
                 class: Class::Interact,
                 url_after: "file:///signin.html".into(),
@@ -279,18 +316,73 @@ mod tests {
         let mut args = BTreeMap::new();
         args.insert("email".to_owned(), "ada@example.org".to_owned());
         assert_eq!(fill_slots("{{email}}", &args).unwrap(), "ada@example.org");
-        assert_eq!(fill_slots("a {{x}} b {{x}}", &args).unwrap_err(), "no argument for slot `x`");
+        assert_eq!(
+            fill_slots("a {{x}} b {{x}}", &args).unwrap_err(),
+            "no argument for slot `x`"
+        );
         assert!(fill_slots("{{oops", &args).is_err());
     }
 
     #[test]
     fn anchors_resolve_on_a_real_page() {
-        let recording: serde_json::Value = serde_json::from_str(include_str!("../../../fixtures/raw/signin.json")).unwrap();
+        let recording: serde_json::Value =
+            serde_json::from_str(include_str!("../../../fixtures/raw/signin.json")).unwrap();
         let src = si_cdp::RecordingSource::from_json(recording).unwrap();
-        let room = si_page::room::build(&src.snapshot, None, None, &si_page::room::RoomBudget::default());
-        assert_eq!(resolve(&Anchor { role: "textbox".into(), name: "password".into(), href: None }, &src.snapshot, &room).as_deref(), Some("i2"));
-        assert_eq!(resolve(&Anchor { role: "link".into(), name: "Products".into(), href: Some("products.html".into()) }, &src.snapshot, &room).as_deref(), Some("e2"));
-        assert_eq!(resolve(&Anchor { role: "link".into(), name: "Products".into(), href: Some("/elsewhere".into()) }, &src.snapshot, &room), None);
-        assert_eq!(resolve(&Anchor { role: "button".into(), name: "Nope".into(), href: None }, &src.snapshot, &room), None);
+        let room = si_page::room::build(
+            &src.snapshot,
+            None,
+            None,
+            &si_page::room::RoomBudget::default(),
+        );
+        assert_eq!(
+            resolve(
+                &Anchor {
+                    role: "textbox".into(),
+                    name: "password".into(),
+                    href: None
+                },
+                &src.snapshot,
+                &room
+            )
+            .as_deref(),
+            Some("i2")
+        );
+        assert_eq!(
+            resolve(
+                &Anchor {
+                    role: "link".into(),
+                    name: "Products".into(),
+                    href: Some("products.html".into())
+                },
+                &src.snapshot,
+                &room
+            )
+            .as_deref(),
+            Some("e2")
+        );
+        assert_eq!(
+            resolve(
+                &Anchor {
+                    role: "link".into(),
+                    name: "Products".into(),
+                    href: Some("/elsewhere".into())
+                },
+                &src.snapshot,
+                &room
+            ),
+            None
+        );
+        assert_eq!(
+            resolve(
+                &Anchor {
+                    role: "button".into(),
+                    name: "Nope".into(),
+                    href: None
+                },
+                &src.snapshot,
+                &room
+            ),
+            None
+        );
     }
 }

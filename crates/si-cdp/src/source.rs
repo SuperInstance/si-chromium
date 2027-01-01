@@ -1,8 +1,8 @@
 //! A live page as a [`PageSource`] and a [`Transport`].
 
 use crate::browser::Page;
-use crate::rpc::CdpError;
 use crate::replay::ReplayTransport;
+use crate::rpc::CdpError;
 use si_page::source::{PageSource, Scroll, SourceError, Transport};
 
 /// A page in a real browser, driven over the DevTools Protocol.
@@ -23,7 +23,9 @@ impl CdpSource {
 /// Map a protocol error onto the page-model error type.
 pub fn source_error(e: CdpError) -> SourceError {
     match e {
-        CdpError::Transport(m) if m.starts_with("navigation") || m.contains("no page to go") => SourceError::Refused(m),
+        CdpError::Transport(m) if m.starts_with("navigation") || m.contains("no page to go") => {
+            SourceError::Refused(m)
+        }
         CdpError::Timeout(m) => SourceError::Transport(format!("timeout: {m}")),
         other => SourceError::Transport(other.to_string()),
     }
@@ -43,14 +45,22 @@ impl Transport for CdpSource {
 
     fn click(&mut self, backend: u32) -> Result<(), SourceError> {
         self.page.click(backend).map_err(|e| match e {
-            CdpError::Chrome(code, ref m) if m.contains("No node with given id") || m.contains("not found") => SourceError::Stale(format!("node {backend} is gone ({code})")),
+            CdpError::Chrome(code, ref m)
+                if m.contains("No node with given id") || m.contains("not found") =>
+            {
+                SourceError::Stale(format!("node {backend} is gone ({code})"))
+            }
             other => source_error(other),
         })
     }
 
     fn fill(&mut self, backend: u32, text: &str) -> Result<(), SourceError> {
         self.page.fill(backend, text).map_err(|e| match e {
-            CdpError::Chrome(code, ref m) if m.contains("No node with given id") || m.contains("not found") => SourceError::Stale(format!("node {backend} is gone ({code})")),
+            CdpError::Chrome(code, ref m)
+                if m.contains("No node with given id") || m.contains("not found") =>
+            {
+                SourceError::Stale(format!("node {backend} is gone ({code})"))
+            }
             other => source_error(other),
         })
     }
@@ -100,7 +110,10 @@ pub struct TransportOptions {
 /// A page in a real browser or in a set of recordings, behind one type.
 pub enum AnyTransport {
     /// The browser process is kept alive here: dropping it would kill Chrome.
-    Live { browser: crate::browser::Browser, source: CdpSource },
+    Live {
+        browser: crate::browser::Browser,
+        source: CdpSource,
+    },
     Replay(ReplayTransport),
 }
 
@@ -108,28 +121,40 @@ impl AnyTransport {
     /// Open a page. Recordings win over a live browser when both are given.
     pub fn open(opts: &TransportOptions) -> Result<AnyTransport, String> {
         if let Some(path) = &opts.recording {
-            let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+            let text =
+                std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
             let mut replay = ReplayTransport::from_json_text(&text)?;
             if let Some(url) = &opts.url {
-                si_page::source::Transport::navigate(&mut replay, url).map_err(|e| e.to_string())?;
+                si_page::source::Transport::navigate(&mut replay, url)
+                    .map_err(|e| e.to_string())?;
             }
             return Ok(AnyTransport::Replay(replay));
         }
         if let Some(dir) = &opts.recordings_dir {
             let mut recordings = Vec::new();
-            let mut names: Vec<_> = std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?.filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "json")).collect();
+            let mut names: Vec<_> = std::fs::read_dir(dir)
+                .map_err(|e| format!("{}: {e}", dir.display()))?
+                .filter_map(|e| e.ok())
+                .map(|e| e.path())
+                .filter(|p| p.extension().is_some_and(|x| x == "json"))
+                .collect();
             names.sort();
             for n in names {
-                let text = std::fs::read_to_string(&n).map_err(|e| format!("{}: {e}", n.display()))?;
-                recordings.push(serde_json::from_str(&text).map_err(|e| format!("{}: {e}", n.display()))?);
+                let text =
+                    std::fs::read_to_string(&n).map_err(|e| format!("{}: {e}", n.display()))?;
+                recordings.push(
+                    serde_json::from_str(&text).map_err(|e| format!("{}: {e}", n.display()))?,
+                );
             }
             let mut replay = ReplayTransport::new(recordings)?;
             if let Some(url) = &opts.url {
-                si_page::source::Transport::navigate(&mut replay, url).map_err(|e| e.to_string())?;
+                si_page::source::Transport::navigate(&mut replay, url)
+                    .map_err(|e| e.to_string())?;
             }
             return Ok(AnyTransport::Replay(replay));
         }
-        let mut browser = crate::browser::Browser::launch(&opts.launch).map_err(|e| e.to_string())?;
+        let mut browser =
+            crate::browser::Browser::launch(&opts.launch).map_err(|e| e.to_string())?;
         let page = browser.new_page().map_err(|e| e.to_string())?;
         let mut source = CdpSource::new(page).map_err(|e| e.to_string())?;
         if let Some(url) = &opts.url {

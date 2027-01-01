@@ -100,7 +100,9 @@ impl std::fmt::Display for AuditError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             AuditError::Tampered(seq) => write!(f, "record {seq} was altered"),
-            AuditError::BrokenChain(seq) => write!(f, "record {seq} does not follow record {}", seq - 1),
+            AuditError::BrokenChain(seq) => {
+                write!(f, "record {seq} does not follow record {}", seq - 1)
+            }
             AuditError::BadSequence(seq) => write!(f, "record numbered {seq} is out of order"),
         }
     }
@@ -114,11 +116,25 @@ impl AuditLog {
     }
 
     /// Append a record and seal it into the chain.
-    pub fn record(&mut self, verb: &str, class: &str, decision: &str, reason: Option<&str>, url: &str) -> &AuditRecord {
-        let prev = self.records.last().map(|r| r.hash.clone()).unwrap_or_else(|| "0".repeat(64));
+    pub fn record(
+        &mut self,
+        verb: &str,
+        class: &str,
+        decision: &str,
+        reason: Option<&str>,
+        url: &str,
+    ) -> &AuditRecord {
+        let prev = self
+            .records
+            .last()
+            .map(|r| r.hash.clone())
+            .unwrap_or_else(|| "0".repeat(64));
         let mut r = AuditRecord {
             seq: self.records.len() as u64 + 1,
-            time: SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0),
+            time: SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0),
             verb: verb.to_owned(),
             class: class.to_owned(),
             decision: decision.to_owned(),
@@ -153,7 +169,10 @@ impl AuditLog {
     /// The hash of the last record: pin this, and later logs that do not
     /// extend the same chain are detectable.
     pub fn head(&self) -> String {
-        self.records.last().map(|r| r.hash.clone()).unwrap_or_else(|| "0".repeat(64))
+        self.records
+            .last()
+            .map(|r| r.hash.clone())
+            .unwrap_or_else(|| "0".repeat(64))
     }
 
     /// Verify every record's hash and the chain between them.
@@ -188,14 +207,21 @@ impl AuditLog {
 
     /// Serialize as JSON lines.
     pub fn to_jsonl(&self) -> String {
-        self.records.iter().map(|r| serde_json::to_string(r).expect("serializable")).collect::<Vec<_>>().join("\n")
+        self.records
+            .iter()
+            .map(|r| serde_json::to_string(r).expect("serializable"))
+            .collect::<Vec<_>>()
+            .join("\n")
     }
 
     /// Parse JSON lines produced by [`AuditLog::to_jsonl`], verifying the chain.
     pub fn from_jsonl(text: &str) -> Result<AuditLog, String> {
         let mut records = Vec::new();
         for line in text.lines().filter(|l| !l.trim().is_empty()) {
-            records.push(serde_json::from_str::<AuditRecord>(line).map_err(|e| format!("bad audit line: {e}"))?);
+            records.push(
+                serde_json::from_str::<AuditRecord>(line)
+                    .map_err(|e| format!("bad audit line: {e}"))?,
+            );
         }
         let log = AuditLog { records };
         log.verify().map_err(|e| e.to_string())?;
@@ -211,7 +237,13 @@ mod tests {
     fn chain_verifies_and_detects_tampering() {
         let mut log = AuditLog::new();
         log.record("look", "read", "allowed", None, "https://x.org/");
-        log.record("fill i2 [redacted]", "credential", "granted", Some("grant 1"), "https://x.org/login");
+        log.record(
+            "fill i2 [redacted]",
+            "credential",
+            "granted",
+            Some("grant 1"),
+            "https://x.org/login",
+        );
         assert!(log.verify().is_ok());
         assert_eq!(log.records()[0].prev, "0".repeat(64));
         assert_eq!(log.records()[1].prev, log.records()[0].hash);
@@ -232,7 +264,13 @@ mod tests {
     #[test]
     fn canonical_json_escapes_and_keeps_credential_values_out() {
         let mut log = AuditLog::new();
-        log.record("look \"quoted\"", "read", "allowed", None, "https://x.org/?a=1\nb=2");
+        log.record(
+            "look \"quoted\"",
+            "read",
+            "allowed",
+            None,
+            "https://x.org/?a=1\nb=2",
+        );
         let r = &log.records()[0];
         assert!(r.canonical().contains("\\\"quoted\\\""));
         assert!(r.url.contains('\n') && r.compute_hash() == r.hash);

@@ -38,20 +38,28 @@ fn is_loopback(host: &str) -> bool {
 /// GET `http://host:port/path` and parse the JSON body.
 pub fn get_json(host: &str, port: u16, path: &str, timeout: Duration) -> Result<Value, HttpError> {
     if !is_loopback(host) {
-        return Err(HttpError(format!("refusing to talk to a debugging endpoint on {host}: only loopback is allowed")));
+        return Err(HttpError(format!(
+            "refusing to talk to a debugging endpoint on {host}: only loopback is allowed"
+        )));
     }
-    let mut stream = TcpStream::connect((host, port)).map_err(|e| HttpError(format!("connect {host}:{port}: {e}")))?;
+    let mut stream = TcpStream::connect((host, port))
+        .map_err(|e| HttpError(format!("connect {host}:{port}: {e}")))?;
     stream.set_read_timeout(Some(timeout)).ok();
     stream.set_write_timeout(Some(timeout)).ok();
-    let request = format!("GET {path} HTTP/1.1\r\nHost: {host}:{port}\r\nConnection: close\r\n\r\n");
-    stream.write_all(request.as_bytes()).map_err(|e| HttpError(e.to_string()))?;
+    let request =
+        format!("GET {path} HTTP/1.1\r\nHost: {host}:{port}\r\nConnection: close\r\n\r\n");
+    stream
+        .write_all(request.as_bytes())
+        .map_err(|e| HttpError(e.to_string()))?;
     let mut raw = Vec::new();
     // Read the head byte by byte (it is tiny), then exactly Content-Length
     // bytes: Chrome keeps the connection open, so reading to end-of-stream
     // would block until the timeout.
     let mut byte = [0u8; 1];
     let head_end = loop {
-        stream.read_exact(&mut byte).map_err(|e| HttpError(e.to_string()))?;
+        stream
+            .read_exact(&mut byte)
+            .map_err(|e| HttpError(e.to_string()))?;
         raw.push(byte[0]);
         let n = raw.len();
         if n >= 4 && &raw[n - 4..] == b"\r\n\r\n" {
@@ -73,17 +81,26 @@ pub fn get_json(host: &str, port: u16, path: &str, timeout: Duration) -> Result<
         .and_then(|(_, v)| v.trim().parse().ok())
         .unwrap_or(0);
     let mut body = vec![0u8; content_length];
-    stream.read_exact(&mut body).map_err(|e| HttpError(e.to_string()))?;
+    stream
+        .read_exact(&mut body)
+        .map_err(|e| HttpError(e.to_string()))?;
     serde_json::from_slice(&body).map_err(|e| HttpError(format!("{path}: body is not JSON: {e}")))
 }
 
 /// Read `/json/version`.
 pub fn version(host: &str, port: u16, timeout: Duration) -> Result<Version, HttpError> {
     let v = get_json(host, port, "/json/version", timeout)?;
-    let s = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or_default().to_owned();
+    let s = |k: &str| {
+        v.get(k)
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned()
+    };
     let web_socket_debugger_url = s("webSocketDebuggerUrl");
     if web_socket_debugger_url.is_empty() {
-        return Err(HttpError("/json/version has no webSocketDebuggerUrl".into()));
+        return Err(HttpError(
+            "/json/version has no webSocketDebuggerUrl".into(),
+        ));
     }
     Ok(Version {
         browser: s("Browser"),

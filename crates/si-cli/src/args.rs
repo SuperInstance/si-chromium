@@ -32,7 +32,11 @@ impl Args {
 
     /// The value of `--name`, if given with one.
     pub fn get(&self, name: &str) -> Option<&str> {
-        self.flags.iter().rev().find(|(n, _)| n == name).and_then(|(_, v)| v.as_deref())
+        self.flags
+            .iter()
+            .rev()
+            .find(|(n, _)| n == name)
+            .and_then(|(_, v)| v.as_deref())
     }
 
     /// Whether `--name` was given at all.
@@ -42,13 +46,20 @@ impl Args {
 
     /// Every value of `--name`, in order.
     pub fn all(&self, name: &str) -> Vec<&str> {
-        self.flags.iter().filter(|(n, _)| n == name).filter_map(|(_, v)| v.as_deref()).collect()
+        self.flags
+            .iter()
+            .filter(|(n, _)| n == name)
+            .filter_map(|(_, v)| v.as_deref())
+            .collect()
     }
 
     /// A copy without positional arguments, for reusing the flags of one
     /// command to open a session.
     pub fn flags_only(&self) -> Args {
-        Args { positional: Vec::new(), flags: self.flags.clone() }
+        Args {
+            positional: Vec::new(),
+            flags: self.flags.clone(),
+        }
     }
 
     /// Force `--name value`, replacing any earlier value.
@@ -61,7 +72,14 @@ impl Args {
     pub fn check(&self, known: &[&str]) -> Result<(), String> {
         for (name, _) in &self.flags {
             if !known.contains(&name.as_str()) {
-                return Err(format!("unknown flag --{name}; flags are {}", known.iter().map(|k| format!("--{k}")).collect::<Vec<_>>().join(", ")));
+                return Err(format!(
+                    "unknown flag --{name}; flags are {}",
+                    known
+                        .iter()
+                        .map(|k| format!("--{k}"))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ));
             }
         }
         Ok(())

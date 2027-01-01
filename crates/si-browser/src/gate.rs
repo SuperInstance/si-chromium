@@ -57,23 +57,44 @@ impl Policy {
     /// granted by class (target grants still work for an operator).
     pub fn standard() -> Policy {
         Policy {
-            allowed: [Class::Read, Class::Navigate, Class::Interact].into_iter().collect(),
+            allowed: [Class::Read, Class::Navigate, Class::Interact]
+                .into_iter()
+                .collect(),
             blocked: BTreeSet::new(),
             blocked_hosts: Vec::new(),
             allowed_hosts: Vec::new(),
             max_steps: 200,
             grant_ttl_steps: 10,
-            allowed_schemes: ["http", "https", "about", "blob", "data"].iter().map(|s| s.to_string()).collect(),
+            allowed_schemes: ["http", "https", "about", "blob", "data"]
+                .iter()
+                .map(|s| s.to_string())
+                .collect(),
         }
     }
 
     /// Everything but downloads without a grant. For tests and demos.
     pub fn permissive() -> Policy {
-        Policy { allowed: [Class::Read, Class::Navigate, Class::Interact, Class::Credential, Class::Commit].into_iter().collect(), ..Policy::standard() }
+        Policy {
+            allowed: [
+                Class::Read,
+                Class::Navigate,
+                Class::Interact,
+                Class::Credential,
+                Class::Commit,
+            ]
+            .into_iter()
+            .collect(),
+            ..Policy::standard()
+        }
     }
 
     fn host_of(url: &str) -> String {
-        si_page::url::parse(url).host.split(':').next().unwrap_or_default().to_ascii_lowercase()
+        si_page::url::parse(url)
+            .host
+            .split(':')
+            .next()
+            .unwrap_or_default()
+            .to_ascii_lowercase()
     }
 
     fn matches(host: &str, pattern: &str) -> bool {
@@ -87,8 +108,11 @@ impl Policy {
         if p.scheme.is_empty() || p.scheme == "javascript" {
             return Err(format!("refusing `{url}`: not an http(s) URL"));
         }
-        if !self.allowed_schemes.iter().any(|s| *s == p.scheme) {
-            return Err(format!("refusing `{url}`: scheme {} is not allowed", p.scheme));
+        if !self.allowed_schemes.contains(&p.scheme) {
+            return Err(format!(
+                "refusing `{url}`: scheme {} is not allowed",
+                p.scheme
+            ));
         }
         let host = Self::host_of(url);
         for bad in &self.blocked_hosts {
@@ -97,9 +121,14 @@ impl Policy {
             }
         }
         if !self.allowed_hosts.is_empty() && !host.is_empty() {
-            let ok = self.allowed_hosts.iter().any(|good| Self::matches(&host, good));
+            let ok = self
+                .allowed_hosts
+                .iter()
+                .any(|good| Self::matches(&host, good));
             if !ok {
-                return Err(format!("refusing `{url}`: {host} is not on the allowed list"));
+                return Err(format!(
+                    "refusing `{url}`: {host} is not on the allowed list"
+                ));
             }
         }
         Ok(())
@@ -162,7 +191,10 @@ impl Gate {
             }
         }
         if policy.blocked.contains(&class) {
-            return Decision::Refused(format!("{} is blocked by policy; no grant can unlock it", class.as_str()));
+            return Decision::Refused(format!(
+                "{} is blocked by policy; no grant can unlock it",
+                class.as_str()
+            ));
         }
         if policy.allowed.contains(&class) {
             return Decision::Allow;
@@ -183,7 +215,10 @@ impl Gate {
     /// `None`. Returns the grant's description.
     pub fn grant(&mut self, scope: Scope, ttl: Option<u32>) -> String {
         self.grants.retain(|g| g.scope != scope);
-        self.grants.push(Grant { scope: scope.clone(), remaining: ttl });
+        self.grants.push(Grant {
+            scope: scope.clone(),
+            remaining: ttl,
+        });
         let d = scope.describe();
         match ttl {
             Some(n) => format!("{d} for {n} steps"),
@@ -269,40 +304,76 @@ mod tests {
         let mut gate = Gate::new();
         assert_eq!(gate.check(Class::Read, None, &policy), Decision::Allow);
         assert_eq!(gate.check(Class::Navigate, None, &policy), Decision::Allow);
-        assert_eq!(gate.check(Class::Commit, Some("b1"), &policy), Decision::NeedGrant(Class::Commit));
+        assert_eq!(
+            gate.check(Class::Commit, Some("b1"), &policy),
+            Decision::NeedGrant(Class::Commit)
+        );
         gate.grant(Scope::Target("b1".into()), Some(3));
-        assert_eq!(gate.check(Class::Commit, Some("b1"), &policy), Decision::Granted(Scope::Target("b1".into())));
-        assert_eq!(gate.check(Class::Commit, Some("b2"), &policy), Decision::NeedGrant(Class::Commit));
+        assert_eq!(
+            gate.check(Class::Commit, Some("b1"), &policy),
+            Decision::Granted(Scope::Target("b1".into()))
+        );
+        assert_eq!(
+            gate.check(Class::Commit, Some("b2"), &policy),
+            Decision::NeedGrant(Class::Commit)
+        );
         for _ in 0..3 {
             gate.tick();
         }
-        assert!(gate.grants().is_empty(), "a 3-step grant is gone after 3 steps");
-        assert_eq!(gate.check(Class::Commit, Some("b1"), &policy), Decision::NeedGrant(Class::Commit));
+        assert!(
+            gate.grants().is_empty(),
+            "a 3-step grant is gone after 3 steps"
+        );
+        assert_eq!(
+            gate.check(Class::Commit, Some("b1"), &policy),
+            Decision::NeedGrant(Class::Commit)
+        );
 
         gate.abort("operator saw a purchase").unwrap();
         assert_eq!(gate.check(Class::Read, None, &policy), Decision::Allow);
-        assert_eq!(gate.check(Class::Navigate, None, &policy), Decision::Latched("operator saw a purchase".into()));
+        assert_eq!(
+            gate.check(Class::Navigate, None, &policy),
+            Decision::Latched("operator saw a purchase".into())
+        );
         assert!(gate.abort("").is_err());
         assert!(gate.clear_abort());
         assert_eq!(gate.check(Class::Navigate, None, &policy), Decision::Allow);
 
-        let blocked = Policy { blocked: [Class::Download].into_iter().collect(), ..Policy::standard() };
-        assert!(matches!(gate.check(Class::Download, Some("e1"), &blocked), Decision::Refused(_)));
+        let blocked = Policy {
+            blocked: [Class::Download].into_iter().collect(),
+            ..Policy::standard()
+        };
+        assert!(matches!(
+            gate.check(Class::Download, Some("e1"), &blocked),
+            Decision::Refused(_)
+        ));
     }
 
     #[test]
     fn host_policy_blocks_subdomains_and_honours_allowlists() {
-        let p = Policy { blocked_hosts: vec!["bank.example".into()], ..Policy::standard() };
+        let p = Policy {
+            blocked_hosts: vec!["bank.example".into()],
+            ..Policy::standard()
+        };
         assert!(p.check_url("https://bank.example/pay").is_err());
         assert!(p.check_url("https://secure.bank.example/pay").is_err());
         assert!(p.check_url("https://notbank.example/").is_ok());
         assert!(p.check_url("ftp://x.org/").is_err());
         assert!(p.check_url("javascript:alert(1)").is_err());
-        let allow = Policy { allowed_hosts: vec!["docs.example".into()], ..Policy::standard() };
+        let allow = Policy {
+            allowed_hosts: vec!["docs.example".into()],
+            ..Policy::standard()
+        };
         assert!(allow.check_url("https://docs.example/a").is_ok());
         assert!(allow.check_url("https://example.org/").is_err());
-        assert!(allow.check_url("file:///tmp/x.html").is_err(), "local files are off by default");
-        let local = Policy { allowed_schemes: vec!["file".into()], ..Policy::standard() };
+        assert!(
+            allow.check_url("file:///tmp/x.html").is_err(),
+            "local files are off by default"
+        );
+        let local = Policy {
+            allowed_schemes: vec!["file".into()],
+            ..Policy::standard()
+        };
         assert!(local.check_url("file:///tmp/x.html").is_ok());
     }
 }

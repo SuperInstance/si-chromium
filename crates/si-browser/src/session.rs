@@ -37,7 +37,12 @@ pub enum Outcome {
     /// A detail or text chunk was read.
     Detail { text: String },
     /// The gate or the policy said no.
-    Refused { verb: String, reason: String, need_grant: Option<Class>, latched: bool },
+    Refused {
+        verb: String,
+        reason: String,
+        need_grant: Option<Class>,
+        latched: bool,
+    },
     /// The browser could not do it.
     Failed { verb: String, error: String },
     /// The agent declared the task finished.
@@ -97,16 +102,27 @@ pub struct Session<S> {
 
 impl<S: PageSource + Transport> Session<S> {
     /// Start a session: observe the page the source is on.
-    pub fn new(mut source: S, policy: Policy, goal: Option<String>) -> Result<Session<S>, SourceError> {
+    pub fn new(
+        mut source: S,
+        policy: Policy,
+        goal: Option<String>,
+    ) -> Result<Session<S>, SourceError> {
         let snapshot = source.snapshot()?;
         let mut history = NavHistory::new(64);
         history.observe(&snapshot.url);
-        let room = room::build(&snapshot, goal.as_deref(), Some(&history), &RoomBudget::default());
+        let room = room::build(
+            &snapshot,
+            goal.as_deref(),
+            Some(&history),
+            &RoomBudget::default(),
+        );
         let tokens_est = room.stats.est_tokens;
         let mut policy = policy;
         // opening a local file is the operator's explicit choice and admits
         // `file:` for the session (the CLI relies on the same rule)
-        if si_page::url::parse(&snapshot.url).scheme == "file" && !policy.allowed_schemes.iter().any(|s| s == "file") {
+        if si_page::url::parse(&snapshot.url).scheme == "file"
+            && !policy.allowed_schemes.iter().any(|s| s == "file")
+        {
             policy.allowed_schemes.push("file".into());
         }
         let last_key = si_page::nav::normalize(&snapshot.url);
@@ -174,7 +190,12 @@ impl<S: PageSource + Transport> Session<S> {
     /// Change the room budget and re-render.
     pub fn set_budget(&mut self, budget: RoomBudget) {
         self.budget = budget;
-        self.room = room::build(&self.snapshot, self.goal.as_deref(), Some(&self.history), &self.budget);
+        self.room = room::build(
+            &self.snapshot,
+            self.goal.as_deref(),
+            Some(&self.history),
+            &self.budget,
+        );
     }
 
     /// Observe the page: snapshot, history, room.
@@ -185,14 +206,32 @@ impl<S: PageSource + Transport> Session<S> {
             self.last_key = key;
             self.history.observe(&self.snapshot.url);
         }
-        self.room = room::build(&self.snapshot, self.goal.as_deref(), Some(&self.history), &self.budget);
+        self.room = room::build(
+            &self.snapshot,
+            self.goal.as_deref(),
+            Some(&self.history),
+            &self.budget,
+        );
         self.tokens_est += self.room.stats.est_tokens;
-        Ok(Outcome::Observed { text: room::render(&self.room), est_tokens: self.room.stats.est_tokens })
+        Ok(Outcome::Observed {
+            text: room::render(&self.room),
+            est_tokens: self.room.stats.est_tokens,
+        })
     }
 
     fn log_attempt(&mut self, verb_text: &str, class: Class, decision: &str, reason: Option<&str>) {
-        self.audit.record(verb_text, class.as_str(), decision, reason, &self.snapshot.url);
-        let entry = self.stats.by_class.entry(class.as_str().to_owned()).or_insert(0);
+        self.audit.record(
+            verb_text,
+            class.as_str(),
+            decision,
+            reason,
+            &self.snapshot.url,
+        );
+        let entry = self
+            .stats
+            .by_class
+            .entry(class.as_str().to_owned())
+            .or_insert(0);
         *entry += 1;
     }
 
@@ -216,12 +255,20 @@ impl<S: PageSource + Transport> Session<S> {
             let text = verb.to_text(false);
             self.log_attempt(&text, Class::Read, "refused", Some("step limit reached"));
             self.stats.refused += 1;
-            return Ok(Outcome::Refused { verb: text, reason: format!("step limit of {} reached", self.policy.max_steps), need_grant: None, latched: false });
+            return Ok(Outcome::Refused {
+                verb: text,
+                reason: format!("step limit of {} reached", self.policy.max_steps),
+                need_grant: None,
+                latched: false,
+            });
         }
         self.step += 1;
         let (class, target_url) = classify(&verb, &self.snapshot, &self.room, &self.focus);
         let node_id = verb.target().and_then(|t| self.room.index.get(t)).copied();
-        let is_credential_fill = matches!(verb, Verb::Fill { .. }) && node_id.map(|n| self.snapshot.node(n).credential).unwrap_or(false);
+        let is_credential_fill = matches!(verb, Verb::Fill { .. })
+            && node_id
+                .map(|n| self.snapshot.node(n).credential)
+                .unwrap_or(false);
         // URLs in a verb lose their credentials before anything is written
         let verb_text = si_page::url::redact_text(&verb.to_text(is_credential_fill)).0;
 
@@ -230,7 +277,12 @@ impl<S: PageSource + Transport> Session<S> {
             if let Err(reason) = self.policy.check_url(url) {
                 self.log_attempt(&verb_text, class, "refused", Some(&reason));
                 self.stats.refused += 1;
-                return Ok(Outcome::Refused { verb: verb_text, reason, need_grant: None, latched: false });
+                return Ok(Outcome::Refused {
+                    verb: verb_text,
+                    reason,
+                    need_grant: None,
+                    latched: false,
+                });
             }
         }
 
@@ -249,18 +301,33 @@ impl<S: PageSource + Transport> Session<S> {
             Decision::Refused(reason) => {
                 self.log_attempt(&verb_text, class, "refused", Some(reason));
                 self.stats.refused += 1;
-                return Ok(Outcome::Refused { verb: verb_text, reason: reason.clone(), need_grant: None, latched: false });
+                return Ok(Outcome::Refused {
+                    verb: verb_text,
+                    reason: reason.clone(),
+                    need_grant: None,
+                    latched: false,
+                });
             }
             Decision::NeedGrant(needed) => {
                 let reason = format!("{} needs a grant ({})", verb_text, needed.as_str());
                 self.log_attempt(&verb_text, class, "refused", Some(&reason));
                 self.stats.need_grant += 1;
-                return Ok(Outcome::Refused { verb: verb_text, reason, need_grant: Some(*needed), latched: false });
+                return Ok(Outcome::Refused {
+                    verb: verb_text,
+                    reason,
+                    need_grant: Some(*needed),
+                    latched: false,
+                });
             }
             Decision::Latched(reason) => {
                 self.log_attempt(&verb_text, class, "latched", Some(reason));
                 self.stats.latched += 1;
-                return Ok(Outcome::Refused { verb: verb_text, reason: format!("aborted: {reason}"), need_grant: None, latched: true });
+                return Ok(Outcome::Refused {
+                    verb: verb_text,
+                    reason: format!("aborted: {reason}"),
+                    need_grant: None,
+                    latched: true,
+                });
             }
         };
         let _ = allowed;
@@ -277,7 +344,11 @@ impl<S: PageSource + Transport> Session<S> {
                 };
                 if let Some(action) = action {
                     rec.push(RecordedStep {
-                        anchor: Anchor { role: n.role.as_str().to_owned(), name: n.name.clone(), href: n.url.clone() },
+                        anchor: Anchor {
+                            role: n.role.as_str().to_owned(),
+                            name: n.name.clone(),
+                            href: n.url.clone(),
+                        },
                         action,
                         class,
                         url_after: self.snapshot.url.clone(),
@@ -293,38 +364,96 @@ impl<S: PageSource + Transport> Session<S> {
     /// Run a macro: approve-check, grant its gated classes for its own
     /// steps, resolve every anchor on the live page, check expectations,
     /// and release the grants at the end.
-    pub fn run_macro(&mut self, m: &Macro, approvals: &ApprovalStore, args: &std::collections::BTreeMap<String, String>) -> Result<MacroRun, SourceError> {
-        let fail = |index: usize, reason: String| MacroRun { name: m.name.clone(), completed: false, failed_at: Some(index), reason: Some(reason), steps: m.steps.len() };
+    pub fn run_macro(
+        &mut self,
+        m: &Macro,
+        approvals: &ApprovalStore,
+        args: &std::collections::BTreeMap<String, String>,
+    ) -> Result<MacroRun, SourceError> {
+        let fail = |index: usize, reason: String| MacroRun {
+            name: m.name.clone(),
+            completed: false,
+            failed_at: Some(index),
+            reason: Some(reason),
+            steps: m.steps.len(),
+        };
         if !m.is_sealed() {
-            return Ok(fail(0, format!("macro {} was edited after recording; re-record it", m.name)));
+            return Ok(fail(
+                0,
+                format!("macro {} was edited after recording; re-record it", m.name),
+            ));
         }
         if !m.matches_start(&self.snapshot.url) {
-            return Ok(fail(0, format!("macro {} starts on {} but the page is {}", m.name, m.start_url_prefix, self.snapshot.url)));
+            return Ok(fail(
+                0,
+                format!(
+                    "macro {} starts on {} but the page is {}",
+                    m.name, m.start_url_prefix, self.snapshot.url
+                ),
+            ));
         }
         let gated = m.gated_classes();
         if !gated.is_empty() && !approvals.is_approved(m) {
-            return Ok(fail(0, format!("macro {} needs approval for {} (hash {})", m.name, gated.iter().map(|c| c.as_str()).collect::<Vec<_>>().join(", "), &m.hash[..16])));
+            return Ok(fail(
+                0,
+                format!(
+                    "macro {} needs approval for {} (hash {})",
+                    m.name,
+                    gated
+                        .iter()
+                        .map(|c| c.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", "),
+                    &m.hash[..16]
+                ),
+            ));
         }
         for class in &gated {
-            self.gate.grant(Scope::Class(*class), Some(m.steps.len() as u32));
+            self.gate
+                .grant(Scope::Class(*class), Some(m.steps.len() as u32));
         }
-        self.audit.record(&format!("macro {} ({})", m.name, &m.hash[..16]), "read", "granted", Some(&format!("{} steps", m.steps.len())), &self.snapshot.url);
-        let mut result = MacroRun { name: m.name.clone(), completed: true, failed_at: None, reason: None, steps: m.steps.len() };
+        self.audit.record(
+            &format!("macro {} ({})", m.name, &m.hash[..16]),
+            "read",
+            "granted",
+            Some(&format!("{} steps", m.steps.len())),
+            &self.snapshot.url,
+        );
+        let mut result = MacroRun {
+            name: m.name.clone(),
+            completed: true,
+            failed_at: None,
+            reason: None,
+            steps: m.steps.len(),
+        };
         for (i, step) in m.steps.iter().enumerate() {
-            let Some(id) = crate::macro_lang::resolve(&step.anchor, &self.snapshot, &self.room) else {
-                result = fail(i, format!("{} \"{}\" is not on the page", step.anchor.role, step.anchor.name));
+            let Some(id) = crate::macro_lang::resolve(&step.anchor, &self.snapshot, &self.room)
+            else {
+                result = fail(
+                    i,
+                    format!(
+                        "{} \"{}\" is not on the page",
+                        step.anchor.role, step.anchor.name
+                    ),
+                );
                 break;
             };
             let verb = match &step.action {
                 Action::Click => Verb::Click { target: id },
                 Action::Fill(text) => match crate::macro_lang::fill_slots(text, args) {
-                    Ok(v) => Verb::Fill { target: id, value: v },
+                    Ok(v) => Verb::Fill {
+                        target: id,
+                        value: v,
+                    },
                     Err(e) => {
                         result = fail(i, e);
                         break;
                     }
                 },
-                Action::Select(option) => Verb::Select { target: id, option: option.clone() },
+                Action::Select(option) => Verb::Select {
+                    target: id,
+                    option: option.clone(),
+                },
                 Action::Press(key) => Verb::Press { key: key.clone() },
             };
             match self.act(verb)? {
@@ -335,15 +464,32 @@ impl<S: PageSource + Transport> Session<S> {
                 _ => {}
             }
             if let Some(expect) = &step.expect {
-                let page_text = match si_page::room::text_chunk(&self.snapshot, &self.room, 0, usize::MAX) {
-                    si_page::room::Detail::Text { text, .. } => text,
-                    _ => String::new(),
-                };
-                let ok = expect.url_contains.as_deref().map_or(true, |u| self.snapshot.url.contains(u))
-                    && expect.title_contains.as_deref().map_or(true, |t| self.snapshot.title.contains(t))
-                    && expect.has_text.as_deref().map_or(true, |t| page_text.contains(t));
+                let page_text =
+                    match si_page::room::text_chunk(&self.snapshot, &self.room, 0, usize::MAX) {
+                        si_page::room::Detail::Text { text, .. } => text,
+                        _ => String::new(),
+                    };
+                let ok = expect
+                    .url_contains
+                    .as_deref()
+                    .map_or(true, |u| self.snapshot.url.contains(u))
+                    && expect
+                        .title_contains
+                        .as_deref()
+                        .map_or(true, |t| self.snapshot.title.contains(t))
+                    && expect
+                        .has_text
+                        .as_deref()
+                        .map_or(true, |t| page_text.contains(t));
                 if !ok {
-                    result = fail(i, format!("expectation after step {} did not hold (page is {})", i + 1, self.snapshot.url));
+                    result = fail(
+                        i,
+                        format!(
+                            "expectation after step {} did not hold (page is {})",
+                            i + 1,
+                            self.snapshot.url
+                        ),
+                    );
                     break;
                 }
             }
@@ -352,31 +498,72 @@ impl<S: PageSource + Transport> Session<S> {
             self.gate.release(&Scope::Class(class));
         }
         if result.completed {
-            self.audit.record(&format!("macro {} completed", m.name), "read", "allowed", None, &self.snapshot.url);
+            self.audit.record(
+                &format!("macro {} completed", m.name),
+                "read",
+                "allowed",
+                None,
+                &self.snapshot.url,
+            );
         } else {
-            self.audit.record(&format!("macro {} stopped: {}", m.name, result.reason.clone().unwrap_or_default()), "read", "refused", None, &self.snapshot.url);
+            self.audit.record(
+                &format!(
+                    "macro {} stopped: {}",
+                    m.name,
+                    result.reason.clone().unwrap_or_default()
+                ),
+                "read",
+                "refused",
+                None,
+                &self.snapshot.url,
+            );
         }
         Ok(result)
     }
 
-    fn execute(&mut self, verb: &Verb, node_id: Option<si_page::NodeId>) -> Result<Outcome, SourceError> {
+    fn execute(
+        &mut self,
+        verb: &Verb,
+        node_id: Option<si_page::NodeId>,
+    ) -> Result<Outcome, SourceError> {
         let backend = || node_id.and_then(|n| self.snapshot.node(n).backend);
-        let fail = |v: &Verb, e: SourceError| Outcome::Failed { verb: v.to_text(false), error: e.to_string() };
+        let fail = |v: &Verb, e: SourceError| Outcome::Failed {
+            verb: v.to_text(false),
+            error: e.to_string(),
+        };
         match verb {
             Verb::Done { summary } => {
                 self.done = Some(summary.clone());
                 self.log_attempt(&verb.to_text(false), Class::Read, "allowed", None);
-                Ok(Outcome::Done { summary: summary.clone() })
+                Ok(Outcome::Done {
+                    summary: summary.clone(),
+                })
             }
             Verb::Look { target: None } => self.observe(),
-            Verb::Look { target: Some(id) } => match room::describe(&self.snapshot, &self.room, id) {
-                Ok(detail) => Ok(Outcome::Detail { text: room::render_detail(&detail) }),
-                Err(e) => Ok(Outcome::Failed { verb: verb.to_text(false), error: e }),
+            Verb::Look { target: Some(id) } => match room::describe(&self.snapshot, &self.room, id)
+            {
+                Ok(detail) => Ok(Outcome::Detail {
+                    text: room::render_detail(&detail),
+                }),
+                Err(e) => Ok(Outcome::Failed {
+                    verb: verb.to_text(false),
+                    error: e,
+                }),
             },
-            Verb::Read { offset } => Ok(Outcome::Detail { text: room::render_detail(&room::text_chunk(&self.snapshot, &self.room, *offset, 4_000)) }),
+            Verb::Read { offset } => Ok(Outcome::Detail {
+                text: room::render_detail(&room::text_chunk(
+                    &self.snapshot,
+                    &self.room,
+                    *offset,
+                    4_000,
+                )),
+            }),
             Verb::Go { exit } => {
-                let Some(url) = node_id.map(|n| self.snapshot.node(n).url.clone()).flatten() else {
-                    return Ok(Outcome::Failed { verb: verb.to_text(false), error: format!("{exit} has no target") });
+                let Some(url) = node_id.and_then(|n| self.snapshot.node(n).url.clone()) else {
+                    return Ok(Outcome::Failed {
+                        verb: verb.to_text(false),
+                        error: format!("{exit} has no target"),
+                    });
                 };
                 if let Err(e) = self.source.navigate(&url) {
                     return Ok(fail(verb, e));
@@ -391,34 +578,57 @@ impl<S: PageSource + Transport> Session<S> {
             }
             Verb::Click { target } => {
                 let Some(b) = backend() else {
-                    return Ok(Outcome::Failed { verb: verb.to_text(false), error: format!("{target} cannot be clicked") });
+                    return Ok(Outcome::Failed {
+                        verb: verb.to_text(false),
+                        error: format!("{target} cannot be clicked"),
+                    });
                 };
                 if let Err(e) = self.source.click(b) {
                     return Ok(fail(verb, e));
                 }
-                if node_id.map(|n| self.snapshot.node(n).role.is_field()).unwrap_or(false) {
-                    self.focus = Focus { field_in_form: node_id.and_then(|n| self.snapshot.form_of(n)).is_some(), credential: self.snapshot.node(node_id.unwrap()).credential };
+                if node_id
+                    .map(|n| self.snapshot.node(n).role.is_field())
+                    .unwrap_or(false)
+                {
+                    self.focus = Focus {
+                        field_in_form: node_id.and_then(|n| self.snapshot.form_of(n)).is_some(),
+                        credential: self.snapshot.node(node_id.unwrap()).credential,
+                    };
                 }
                 self.observe()
             }
             Verb::Fill { target, value } => {
                 let Some(b) = backend() else {
-                    return Ok(Outcome::Failed { verb: verb.to_text(false), error: format!("{target} cannot be filled") });
+                    return Ok(Outcome::Failed {
+                        verb: verb.to_text(false),
+                        error: format!("{target} cannot be filled"),
+                    });
                 };
                 if let Err(e) = self.source.fill(b, value) {
                     return Ok(fail(verb, e));
                 }
                 let n = node_id.unwrap_or_default();
-                self.focus = Focus { field_in_form: self.snapshot.form_of(n).is_some(), credential: self.snapshot.node(n).credential };
+                self.focus = Focus {
+                    field_in_form: self.snapshot.form_of(n).is_some(),
+                    credential: self.snapshot.node(n).credential,
+                };
                 self.observe()
             }
             Verb::Select { target, option } => {
                 let Some(b) = backend() else {
-                    return Ok(Outcome::Failed { verb: verb.to_text(false), error: format!("{target} cannot be selected") });
+                    return Ok(Outcome::Failed {
+                        verb: verb.to_text(false),
+                        error: format!("{target} cannot be selected"),
+                    });
                 };
                 match self.source.select(b, option) {
                     Err(e) => return Ok(fail(verb, e)),
-                    Ok(false) => return Ok(Outcome::Failed { verb: verb.to_text(false), error: format!("no option \"{option}\" on {target}") }),
+                    Ok(false) => {
+                        return Ok(Outcome::Failed {
+                            verb: verb.to_text(false),
+                            error: format!("no option \"{option}\" on {target}"),
+                        })
+                    }
                     Ok(true) => {}
                 }
                 self.observe()
@@ -459,20 +669,38 @@ impl<S: PageSource + Transport> Session<S> {
     /// Operator: grant a capability.
     pub fn grant(&mut self, scope: Scope, ttl: Option<u32>) -> String {
         let d = self.gate.grant(scope, ttl);
-        self.audit.record(&format!("grant {}", d), "read", "allowed", None, &self.snapshot.url);
+        self.audit.record(
+            &format!("grant {}", d),
+            "read",
+            "allowed",
+            None,
+            &self.snapshot.url,
+        );
         d
     }
 
     /// Operator: release a grant.
     pub fn release(&mut self, scope: Scope) {
         self.gate.release(&scope);
-        self.audit.record(&format!("release {}", scope.describe()), "read", "allowed", None, &self.snapshot.url);
+        self.audit.record(
+            &format!("release {}", scope.describe()),
+            "read",
+            "allowed",
+            None,
+            &self.snapshot.url,
+        );
     }
 
     /// Operator: latch the session and drop every grant.
     pub fn abort(&mut self, reason: &str) -> Result<(), String> {
         self.gate.abort(reason)?;
-        self.audit.record(&format!("abort {reason}"), "read", "allowed", None, &self.snapshot.url);
+        self.audit.record(
+            &format!("abort {reason}"),
+            "read",
+            "allowed",
+            None,
+            &self.snapshot.url,
+        );
         Ok(())
     }
 
@@ -480,15 +708,22 @@ impl<S: PageSource + Transport> Session<S> {
     pub fn clear_abort(&mut self) -> bool {
         let cleared = self.gate.clear_abort();
         if cleared {
-            self.audit.record("clear_abort", "read", "allowed", None, &self.snapshot.url);
+            self.audit
+                .record("clear_abort", "read", "allowed", None, &self.snapshot.url);
         }
         cleared
     }
 
     /// Run a decider until it says `done`, hits the step limit, asks for
     /// a grant, or the gate latches.
-    pub fn run(&mut self, decider: &mut dyn crate::decider::Decider, max_steps: Option<usize>) -> Result<RunReport, SourceError> {
-        let max_steps = max_steps.unwrap_or(self.policy.max_steps).min(self.policy.max_steps);
+    pub fn run(
+        &mut self,
+        decider: &mut dyn crate::decider::Decider,
+        max_steps: Option<usize>,
+    ) -> Result<RunReport, SourceError> {
+        let max_steps = max_steps
+            .unwrap_or(self.policy.max_steps)
+            .min(self.policy.max_steps);
         let mut refused = Vec::new();
         let mut hint: Option<String> = None;
         let mut status = String::from("step_limit");
@@ -537,7 +772,10 @@ impl<S: PageSource + Transport> Session<S> {
                     if result.completed {
                         hint = Some(format!("Macro {} ran to completion.", name));
                     } else {
-                        let reason = format!("macro {name} stopped: {}", result.reason.clone().unwrap_or_default());
+                        let reason = format!(
+                            "macro {name} stopped: {}",
+                            result.reason.clone().unwrap_or_default()
+                        );
                         refused.push(reason.clone());
                         hint = Some(format!("The last macro failed: {reason}."));
                     }

@@ -95,7 +95,11 @@ fn str_of(v: &Value) -> Option<String> {
 }
 
 fn val_of(v: &Value) -> (String, Value) {
-    let kind = v.get("type").and_then(Value::as_str).unwrap_or("").to_owned();
+    let kind = v
+        .get("type")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_owned();
     let value = v.get("value").cloned().unwrap_or(Value::Null);
     (kind, value)
 }
@@ -103,27 +107,69 @@ fn val_of(v: &Value) -> (String, Value) {
 impl RawPage {
     /// Parse a recording in the format above.
     pub fn from_json(v: &Value) -> Result<RawPage, RawError> {
-        let obj = v.as_object().ok_or_else(|| RawError("recording is not an object".into()))?;
+        let obj = v
+            .as_object()
+            .ok_or_else(|| RawError("recording is not an object".into()))?;
         let mut page = RawPage {
-            title: obj.get("title").and_then(Value::as_str).unwrap_or("").to_owned(),
-            url: obj.get("url").and_then(Value::as_str).unwrap_or("").to_owned(),
+            title: obj
+                .get("title")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_owned(),
+            url: obj
+                .get("url")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_owned(),
             ..RawPage::default()
         };
-        for f in obj.get("frames").and_then(Value::as_array).into_iter().flatten() {
+        for f in obj
+            .get("frames")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
             page.frames.push(RawFrame {
                 id: f.get("id").and_then(Value::as_str).unwrap_or("").to_owned(),
                 parent: f.get("parentId").and_then(Value::as_str).map(str::to_owned),
-                origin: f.get("origin").and_then(Value::as_str).unwrap_or("").to_owned(),
-                url: f.get("url").and_then(Value::as_str).unwrap_or("").to_owned(),
+                origin: f
+                    .get("origin")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_owned(),
+                url: f
+                    .get("url")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_owned(),
                 sandboxed: f.get("sandboxed").and_then(Value::as_bool).unwrap_or(false),
             });
         }
-        for t in obj.get("ax").and_then(Value::as_array).into_iter().flatten() {
-            let frame = t.get("frameId").and_then(Value::as_str).unwrap_or("").to_owned();
+        for t in obj
+            .get("ax")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            let frame = t
+                .get("frameId")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_owned();
             let mut nodes = Vec::new();
-            for n in t.get("nodes").and_then(Value::as_array).into_iter().flatten() {
+            for n in t
+                .get("nodes")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+            {
                 let mut properties = Vec::new();
-                for p in n.get("properties").and_then(Value::as_array).into_iter().flatten() {
+                for p in n
+                    .get("properties")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                {
                     if let (Some(name), Some(value)) =
                         (p.get("name").and_then(Value::as_str), p.get("value"))
                     {
@@ -134,7 +180,11 @@ impl RawPage {
                     }
                 }
                 nodes.push(RawAxNode {
-                    node_id: n.get("nodeId").and_then(Value::as_str).unwrap_or("").to_owned(),
+                    node_id: n
+                        .get("nodeId")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .to_owned(),
                     ignored: n.get("ignored").and_then(Value::as_bool).unwrap_or(false),
                     role: n.get("role").and_then(str_of),
                     name: n.get("name").and_then(str_of),
@@ -145,7 +195,12 @@ impl RawPage {
                     child_ids: n
                         .get("childIds")
                         .and_then(Value::as_array)
-                        .map(|a| a.iter().filter_map(Value::as_str).map(str::to_owned).collect())
+                        .map(|a| {
+                            a.iter()
+                                .filter_map(Value::as_str)
+                                .map(str::to_owned)
+                                .collect()
+                        })
                         .unwrap_or_default(),
                     backend: n
                         .get("backendDOMNodeId")
@@ -157,7 +212,12 @@ impl RawPage {
             }
             page.ax.push((frame, nodes));
         }
-        for d in obj.get("dom").and_then(Value::as_array).into_iter().flatten() {
+        for d in obj
+            .get("dom")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
             let mut attrs = BTreeMap::new();
             if let Some(list) = d.get("attributes").and_then(Value::as_array) {
                 let mut it = list.iter().filter_map(Value::as_str);
@@ -168,7 +228,11 @@ impl RawPage {
             if let Some(backend) = d.get("backendNodeId").and_then(Value::as_i64) {
                 page.dom.push(RawDomNode {
                     backend: backend.max(0) as u32,
-                    tag: d.get("nodeName").and_then(Value::as_str).unwrap_or("").to_owned(),
+                    tag: d
+                        .get("nodeName")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .to_owned(),
                     attrs,
                 });
             }

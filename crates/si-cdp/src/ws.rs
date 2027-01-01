@@ -80,7 +80,12 @@ pub fn parse_ws_url(url: &str) -> Result<(String, u16, String), WsError> {
         None => (rest, "/"),
     };
     let (host, port) = match authority.rfind(':') {
-        Some(i) => (authority[..i].to_owned(), authority[i + 1..].parse::<u16>().map_err(|_| WsError::Protocol(format!("{url}: bad port")))?),
+        Some(i) => (
+            authority[..i].to_owned(),
+            authority[i + 1..]
+                .parse::<u16>()
+                .map_err(|_| WsError::Protocol(format!("{url}: bad port")))?,
+        ),
         None => (authority.to_owned(), 80),
     };
     if host.is_empty() {
@@ -91,14 +96,26 @@ pub fn parse_ws_url(url: &str) -> Result<(String, u16, String), WsError> {
 
 pub fn base64(input: &[u8]) -> String {
     const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::with_capacity((input.len() + 2) / 3 * 4);
+    let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
     for chunk in input.chunks(3) {
-        let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
+        let b = [
+            chunk[0],
+            *chunk.get(1).unwrap_or(&0),
+            *chunk.get(2).unwrap_or(&0),
+        ];
         let n = (u32::from(b[0]) << 16) | (u32::from(b[1]) << 8) | u32::from(b[2]);
         out.push(TABLE[(n >> 18) as usize & 63] as char);
         out.push(TABLE[(n >> 12) as usize & 63] as char);
-        out.push(if chunk.len() > 1 { TABLE[(n >> 6) as usize & 63] as char } else { '=' });
-        out.push(if chunk.len() > 2 { TABLE[n as usize & 63] as char } else { '=' });
+        out.push(if chunk.len() > 1 {
+            TABLE[(n >> 6) as usize & 63] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            TABLE[n as usize & 63] as char
+        } else {
+            '='
+        });
     }
     out
 }
@@ -128,7 +145,12 @@ pub fn sha1(input: &[u8]) -> [u8; 20] {
                 40..=59 => ((b & c) | (b & d) | (c & d), 0x8F1BBCDC),
                 _ => (b ^ c ^ d, 0xCA62C1D6),
             };
-            let temp = a.rotate_left(5).wrapping_add(f).wrapping_add(e).wrapping_add(k).wrapping_add(word);
+            let temp = a
+                .rotate_left(5)
+                .wrapping_add(f)
+                .wrapping_add(e)
+                .wrapping_add(k)
+                .wrapping_add(word);
             e = d;
             d = c;
             c = b.rotate_left(30);
@@ -152,9 +174,13 @@ pub fn sha1(input: &[u8]) -> [u8; 20] {
 /// that intermediaries cannot mistake framed data for HTTP, not for secrecy.
 fn mask_key() -> [u8; 4] {
     use std::time::{SystemTime, UNIX_EPOCH};
-    static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0x9E3779B97F4A7C15);
+    static COUNTER: std::sync::atomic::AtomicU64 =
+        std::sync::atomic::AtomicU64::new(0x9E3779B97F4A7C15);
     let c = COUNTER.fetch_add(0x9E3779B97F4A7C15, std::sync::atomic::Ordering::Relaxed);
-    let t = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(0);
+    let t = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos() as u64)
+        .unwrap_or(0);
     let mut z = t ^ c ^ (&c as *const u64 as u64).rotate_left(17);
     z = (z ^ (z >> 30)).wrapping_mul(0xBF58476D1CE4E5B9);
     z = (z ^ (z >> 27)).wrapping_mul(0x94D049BB133111EB);
@@ -180,7 +206,12 @@ impl WebSocket {
     }
 
     /// Complete the handshake on an already-connected stream.
-    pub fn handshake(mut stream: TcpStream, host: &str, path: &str, timeout: Duration) -> Result<WebSocket, WsError> {
+    pub fn handshake(
+        mut stream: TcpStream,
+        host: &str,
+        path: &str,
+        timeout: Duration,
+    ) -> Result<WebSocket, WsError> {
         stream.set_read_timeout(Some(timeout))?;
         stream.set_write_timeout(Some(timeout))?;
         stream.set_nodelay(true).ok();
@@ -226,9 +257,18 @@ impl WebSocket {
         match accept {
             Some(a) if a == expected => {}
             Some(a) => return Err(WsError::Protocol(format!("handshake accept mismatch: {a}"))),
-            None => return Err(WsError::Protocol("handshake without Sec-WebSocket-Accept".into())),
+            None => {
+                return Err(WsError::Protocol(
+                    "handshake without Sec-WebSocket-Accept".into(),
+                ))
+            }
         }
-        Ok(WebSocket { stream, max_message: DEFAULT_MAX_MESSAGE, buf: Vec::new(), closed: false })
+        Ok(WebSocket {
+            stream,
+            max_message: DEFAULT_MAX_MESSAGE,
+            buf: Vec::new(),
+            closed: false,
+        })
     }
 
     /// Refuse messages larger than `bytes`.
@@ -262,7 +302,9 @@ impl WebSocket {
         let fin = b0 & 0x80 != 0;
         let opcode = b0 & 0x0F;
         if b0 & 0x70 != 0 {
-            return Err(WsError::Protocol("reserved bits set in frame header".into()));
+            return Err(WsError::Protocol(
+                "reserved bits set in frame header".into(),
+            ));
         }
         let masked = b1 & 0x80 != 0;
         let mut len = u64::from(b1 & 0x7F);
@@ -356,21 +398,29 @@ impl WebSocket {
                 }
                 OP_PONG => return Ok(Message::Pong(data)),
                 OP_CLOSE => {
-                    let code = if data.len() >= 2 { Some(u16::from_be_bytes([data[0], data[1]])) } else { None };
+                    let code = if data.len() >= 2 {
+                        Some(u16::from_be_bytes([data[0], data[1]]))
+                    } else {
+                        None
+                    };
                     let _ = self.write_frame(OP_CLOSE, &data);
                     self.closed = true;
                     return Err(WsError::Closed(code));
                 }
                 OP_TEXT | OP_BINARY => {
                     if message_opcode.is_some() {
-                        return Err(WsError::Protocol("new data frame inside a fragmented message".into()));
+                        return Err(WsError::Protocol(
+                            "new data frame inside a fragmented message".into(),
+                        ));
                     }
                     message_opcode = Some(opcode);
                     payload = data;
                 }
                 OP_CONT => {
                     if message_opcode.is_none() {
-                        return Err(WsError::Protocol("continuation frame without a start".into()));
+                        return Err(WsError::Protocol(
+                            "continuation frame without a start".into(),
+                        ));
                     }
                     payload.extend_from_slice(&data);
                     if payload.len() > self.max_message {
@@ -384,7 +434,11 @@ impl WebSocket {
             }
         }
         match message_opcode {
-            Some(OP_TEXT) => Ok(Message::Text(String::from_utf8(payload).map_err(|_| WsError::Protocol("text frame is not UTF-8".into()))?)),
+            Some(OP_TEXT) => {
+                Ok(Message::Text(String::from_utf8(payload).map_err(|_| {
+                    WsError::Protocol("text frame is not UTF-8".into())
+                })?))
+            }
             Some(OP_BINARY) => Ok(Message::Binary(payload)),
             _ => Err(WsError::Protocol("message without an opcode".into())),
         }
@@ -422,17 +476,22 @@ mod tests {
         assert_eq!(base64(&sha1(b"abc")), "qZk+NkcGgWq6PiVxeFDCbJzQ2J0=");
         assert_eq!(base64(&sha1(b"foobar")), "iEPX+SQWIR3p67lj/0zigSWTKHg=");
         assert_eq!(base64(&sha1(b"")), "2jmj7l5rSw0yVb/vlWAYkK/YBwk=");
-        assert_eq!(base64(&sha1(b"The quick brown fox jumps over the lazy dog")), "L9ThxnotKPzthJ7hu3bnORuT6xI=");
-    }
-
-    fn hex(s: &str) -> Vec<u8> {
-        (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect()
+        assert_eq!(
+            base64(&sha1(b"The quick brown fox jumps over the lazy dog")),
+            "L9ThxnotKPzthJ7hu3bnORuT6xI="
+        );
     }
 
     #[test]
     fn parses_ws_urls() {
-        assert_eq!(parse_ws_url("ws://127.0.0.1:9222/devtools/browser/x").unwrap(), ("127.0.0.1".into(), 9222, "/devtools/browser/x".into()));
-        assert_eq!(parse_ws_url("ws://localhost").unwrap(), ("localhost".into(), 80, "/".into()));
+        assert_eq!(
+            parse_ws_url("ws://127.0.0.1:9222/devtools/browser/x").unwrap(),
+            ("127.0.0.1".into(), 9222, "/devtools/browser/x".into())
+        );
+        assert_eq!(
+            parse_ws_url("ws://localhost").unwrap(),
+            ("localhost".into(), 80, "/".into())
+        );
         assert!(parse_ws_url("wss://x.org/").is_err());
         assert!(parse_ws_url("ws://").is_err());
     }

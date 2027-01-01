@@ -35,7 +35,9 @@ pub type NodeId = u32;
 /// The class only says *which frame* content came from, so the room can
 /// separate a site's own navigation from what an embedded third party
 /// offers.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum Trust {
     /// The top-level document: the page the user asked for.
@@ -295,7 +297,10 @@ impl Role {
 
     /// Layout or text-run roles that never reach a snapshot as nodes.
     pub fn is_run(&self) -> bool {
-        matches!(self, Role::StaticText | Role::LabelText | Role::InlineTextBox | Role::None)
+        matches!(
+            self,
+            Role::StaticText | Role::LabelText | Role::InlineTextBox | Role::None
+        )
     }
 }
 
@@ -467,7 +472,9 @@ impl PageSnapshot {
 
     /// The main frame's root node (role `RootWebArea`), if present.
     pub fn root(&self) -> Option<&Node> {
-        self.nodes.iter().find(|n| n.role == Role::RootWebArea && n.frame == 0)
+        self.nodes
+            .iter()
+            .find(|n| n.role == Role::RootWebArea && n.frame == 0)
     }
 
     /// The nearest ancestor, including `id` itself, that is a landmark.
@@ -529,7 +536,12 @@ impl PageSnapshot {
     /// Like [`text_under`], but whole subtrees whose root satisfies `skip`
     /// are left out (a room's text skips forms, whose fields it lists
     /// separately).
-    pub fn text_under_skipping(&self, root: NodeId, max_chars: usize, skip: impl Fn(&Node) -> bool) -> String {
+    pub fn text_under_skipping(
+        &self,
+        root: NodeId,
+        max_chars: usize,
+        skip: impl Fn(&Node) -> bool,
+    ) -> String {
         let mut out = String::new();
         let mut stack = vec![root];
         while let Some(i) = stack.pop() {
@@ -632,8 +644,28 @@ mod tests {
             url: "https://example.org/".into(),
             title: "t".into(),
             origin: "https://example.org".into(),
-            frames: vec![FrameInfo { id: "f".into(), parent: None, trust: Trust::Main, origin: "https://example.org".into(), url: "https://example.org/".into() }],
-            nodes: vec![Node { id: 0, parent: None, children: vec![], frame: 0, role: Role::Main, name: String::new(), description: String::new(), text: "hi".into(), value: Value::None, props: Props::default(), url: None, backend: Some(1), credential: false }],
+            frames: vec![FrameInfo {
+                id: "f".into(),
+                parent: None,
+                trust: Trust::Main,
+                origin: "https://example.org".into(),
+                url: "https://example.org/".into(),
+            }],
+            nodes: vec![Node {
+                id: 0,
+                parent: None,
+                children: vec![],
+                frame: 0,
+                role: Role::Main,
+                name: String::new(),
+                description: String::new(),
+                text: "hi".into(),
+                value: Value::None,
+                props: Props::default(),
+                url: None,
+                backend: Some(1),
+                credential: false,
+            }],
             facts: BTreeMap::new(),
             stats: SnapshotStats::default(),
         };

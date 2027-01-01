@@ -16,7 +16,7 @@
 //! against a live Chrome, a recording or the mock browser unchanged.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
+#![allow(missing_docs)] // data-carrying structs are documented at the type, not per field
 #![allow(clippy::too_many_arguments)]
 
 pub mod audit;
@@ -29,9 +29,13 @@ pub mod sha256;
 pub mod verb;
 
 pub use audit::{AuditError, AuditLog, AuditRecord};
-pub use decider::{CascadeDecider, Decision, Decider, HeuristicDecider, HttpDecider, ScriptedDecider, Turn};
+pub use decider::{
+    CascadeDecider, Decider, Decision, HeuristicDecider, HttpDecider, ScriptedDecider, Turn,
+};
 pub use gate::{Decision as GateDecision, Gate, GateStats, Grant, Policy, Scope};
-pub use macro_lang::{Action, Anchor, ApprovalStore, Expect, Macro, MacroRun, MacroStep, RecordedStep};
+pub use macro_lang::{
+    Action, Anchor, ApprovalStore, Expect, Macro, MacroRun, MacroStep, RecordedStep,
+};
 pub use session::{Outcome, RunReport, Session};
-pub use verb::{Class, Focus, Verb, VerbError};
 pub use si_page::source::{PageSource, Scroll, SourceError, Transport};
+pub use verb::{Class, Focus, Verb, VerbError};

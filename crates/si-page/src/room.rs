@@ -41,7 +41,13 @@ pub struct RoomBudget {
 
 impl Default for RoomBudget {
     fn default() -> Self {
-        RoomBudget { max_exits: 24, max_objects: 16, max_fields_per_form: 10, max_text_chars: 1_000, max_name_chars: 80 }
+        RoomBudget {
+            max_exits: 24,
+            max_objects: 16,
+            max_fields_per_form: 10,
+            max_text_chars: 1_000,
+            max_name_chars: 80,
+        }
     }
 }
 
@@ -173,14 +179,24 @@ pub struct Object {
 /// The answer to "look closer".
 #[derive(Clone, Debug, PartialEq)]
 pub enum Detail {
-    Exit { id: String, name: String, url: String, region: &'static str, context: String },
+    Exit {
+        id: String,
+        name: String,
+        url: String,
+        region: &'static str,
+        context: String,
+    },
     Object(Box<Object>),
     Field(Field),
     Button(Button),
     /// Every exit, in rank order, as `(id, name, display url, rank)`.
     Exits(Vec<(String, String, String, i8)>),
     /// A run of main text starting at `offset`.
-    Text { offset: usize, total: usize, text: String },
+    Text {
+        offset: usize,
+        total: usize,
+        text: String,
+    },
 }
 
 /// Sizes, for the record and for the benchmark harness.
@@ -283,7 +299,11 @@ fn options_of(snap: &PageSnapshot, id: NodeId) -> Vec<String> {
         .filter_map(|d| {
             let n = snap.node(d);
             let s = n.label().to_owned();
-            if s.is_empty() { None } else { Some(crate::model::truncate_chars(&s, 60)) }
+            if s.is_empty() {
+                None
+            } else {
+                Some(crate::model::truncate_chars(&s, 60))
+            }
         })
         .take(40)
         .collect()
@@ -310,7 +330,12 @@ fn field_of(snap: &PageSnapshot, id: NodeId, n: usize) -> Field {
 }
 
 /// Build the room for `snap`.
-pub fn build(snap: &PageSnapshot, goal: Option<&str>, history: Option<&NavHistory>, budget: &RoomBudget) -> Room {
+pub fn build(
+    snap: &PageSnapshot,
+    goal: Option<&str>,
+    history: Option<&NavHistory>,
+    budget: &RoomBudget,
+) -> Room {
     let goal_tokens = goal.map(rank::tokenize).unwrap_or_default();
     let mut index: BTreeMap<String, NodeId> = BTreeMap::new();
     let mut frames: BTreeMap<Trust, usize> = BTreeMap::new();
@@ -321,7 +346,9 @@ pub fn build(snap: &PageSnapshot, goal: Option<&str>, history: Option<&NavHistor
     // --- alerts -----------------------------------------------------------
     let mut alerts = Vec::new();
     for n in &snap.nodes {
-        if matches!(n.role, Role::Alert | Role::AlertDialog | Role::Status) && snap.frame(n.frame).trust.is_first_party() {
+        if matches!(n.role, Role::Alert | Role::AlertDialog | Role::Status)
+            && snap.frame(n.frame).trust.is_first_party()
+        {
             let t = snap.text_under(n.id, 200);
             if !t.is_empty() {
                 alerts.push(t);
@@ -330,7 +357,15 @@ pub fn build(snap: &PageSnapshot, goal: Option<&str>, history: Option<&NavHistor
     }
 
     // --- exits ------------------------------------------------------------
-    struct RawExit { node: NodeId, name: String, url: String, display: String, external: bool, region: Region, trust: Trust }
+    struct RawExit {
+        node: NodeId,
+        name: String,
+        url: String,
+        display: String,
+        external: bool,
+        region: Region,
+        trust: Trust,
+    }
     let mut raw_exits: Vec<RawExit> = Vec::new();
     for n in &snap.nodes {
         let Some(u) = &n.url else { continue };
@@ -343,10 +378,22 @@ pub fn build(snap: &PageSnapshot, goal: Option<&str>, history: Option<&NavHistor
         }
         let name = {
             let base = n.label().to_owned();
-            if base.is_empty() { snap.text_under(n.id, 80) } else { base }
+            if base.is_empty() {
+                snap.text_under(n.id, 80)
+            } else {
+                base
+            }
         };
         let (display, external) = display_url(&snap.origin, u);
-        raw_exits.push(RawExit { node: n.id, name, url: u.clone(), display, external, region: region_of(snap, n.id), trust });
+        raw_exits.push(RawExit {
+            node: n.id,
+            name,
+            url: u.clone(),
+            display,
+            external,
+            region: region_of(snap, n.id),
+            trust,
+        });
     }
     let mut scored: Vec<(f32, usize)> = raw_exits
         .iter()
@@ -378,7 +425,11 @@ pub fn build(snap: &PageSnapshot, goal: Option<&str>, history: Option<&NavHistor
             ((score * 1_000.0).round() / 1_000.0, i)
         })
         .collect();
-    scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal).then(a.1.cmp(&b.1)));
+    scored.sort_by(|a, b| {
+        b.0.partial_cmp(&a.0)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then(a.1.cmp(&b.1))
+    });
     let total_exits = raw_exits.len();
     let mut exits: Vec<Exit> = Vec::new();
     // ids follow document order so they do not move when the goal changes
@@ -386,7 +437,13 @@ pub fn build(snap: &PageSnapshot, goal: Option<&str>, history: Option<&NavHistor
     for &(score, i) in scored.iter().take(budget.max_exits) {
         shown[i] = true;
         let e = &raw_exits[i];
-        let rank = if score >= 1.0 { 1 } else if score <= -0.5 { -1 } else { 0 };
+        let rank = if score >= 1.0 {
+            1
+        } else if score <= -0.5 {
+            -1
+        } else {
+            0
+        };
         let id = format!("e{}", i + 1);
         index.insert(id.clone(), e.node);
         exits.push(Exit {
@@ -400,7 +457,11 @@ pub fn build(snap: &PageSnapshot, goal: Option<&str>, history: Option<&NavHistor
             score,
             rank,
             external: e.external,
-            download: snap.node(e.node).backend.and_then(|b| snap.facts.get(&b)).is_some_and(|f| f.download),
+            download: snap
+                .node(e.node)
+                .backend
+                .and_then(|b| snap.facts.get(&b))
+                .is_some_and(|f| f.download),
             backend: snap.node(e.node).backend,
         });
     }
@@ -451,7 +512,13 @@ pub fn build(snap: &PageSnapshot, goal: Option<&str>, history: Option<&NavHistor
                 button_n += 1;
                 let id = format!("b{button_n}");
                 index.insert(id.clone(), d);
-                buttons.push(Button { id, node: d, name: b.label().to_owned(), submits: true, backend: b.backend });
+                buttons.push(Button {
+                    id,
+                    node: d,
+                    name: b.label().to_owned(),
+                    submits: true,
+                    backend: b.backend,
+                });
                 in_form_object[d as usize] = true;
             }
         }
@@ -459,8 +526,11 @@ pub fn build(snap: &PageSnapshot, goal: Option<&str>, history: Option<&NavHistor
         // name worth showing when the fields are listed right below it.
         let name = {
             let base = n.label().to_owned();
-            let repeats_field = fields.iter().any(|f| !f.name.is_empty() && base.contains(f.name.as_str()));
-            if base.is_empty() || base.chars().count() > 40 || (fields.len() >= 2 && repeats_field) {
+            let repeats_field = fields
+                .iter()
+                .any(|f| !f.name.is_empty() && base.contains(f.name.as_str()));
+            if base.is_empty() || base.chars().count() > 40 || (fields.len() >= 2 && repeats_field)
+            {
                 format!("({} fields)", fields.len() + more_fields)
             } else {
                 base
@@ -489,7 +559,10 @@ pub fn build(snap: &PageSnapshot, goal: Option<&str>, history: Option<&NavHistor
     }
     // then everything else that acts, in document order
     for n in &snap.nodes {
-        if !snap.frame(n.frame).trust.is_first_party() || in_form_object[n.id as usize] || is_object[n.id as usize] {
+        if !snap.frame(n.frame).trust.is_first_party()
+            || in_form_object[n.id as usize]
+            || is_object[n.id as usize]
+        {
             continue;
         }
         let kind = match &n.role {
@@ -498,7 +571,13 @@ pub fn build(snap: &PageSnapshot, goal: Option<&str>, history: Option<&NavHistor
             // alerts are already shown as "!" lines; an object would repeat them
             Role::Alert | Role::AlertDialog => None,
             Role::Dialog => Some(ObjectKind::Dialog),
-            Role::Table => Some(ObjectKind::Table { rows: snap.descendents(n.id).iter().filter(|d| snap.node(**d).role == Role::Row).count() }),
+            Role::Table => Some(ObjectKind::Table {
+                rows: snap
+                    .descendents(n.id)
+                    .iter()
+                    .filter(|d| snap.node(**d).role == Role::Row)
+                    .count(),
+            }),
             _ => None,
         };
         let Some(kind) = kind else { continue };
@@ -511,7 +590,9 @@ pub fn build(snap: &PageSnapshot, goal: Option<&str>, history: Option<&NavHistor
         let id = format!("o{}", objects.len() + 1);
         index.insert(id.clone(), n.id);
         let text = match &kind {
-            ObjectKind::Alert | ObjectKind::Dialog | ObjectKind::Table { .. } => snap.text_under(n.id, 200),
+            ObjectKind::Alert | ObjectKind::Dialog | ObjectKind::Table { .. } => {
+                snap.text_under(n.id, 200)
+            }
             _ => String::new(),
         };
         let mut fields = Vec::new();
@@ -522,7 +603,11 @@ pub fn build(snap: &PageSnapshot, goal: Option<&str>, history: Option<&NavHistor
             index.insert(f.id.clone(), n.id);
             fields.push(f);
         }
-        let name = if matches!(kind, ObjectKind::Alert | ObjectKind::Dialog) { String::new() } else { n.label().to_owned() };
+        let name = if matches!(kind, ObjectKind::Alert | ObjectKind::Dialog) {
+            String::new()
+        } else {
+            n.label().to_owned()
+        };
         objects.push(Object {
             id,
             node: n.id,
@@ -544,18 +629,32 @@ pub fn build(snap: &PageSnapshot, goal: Option<&str>, history: Option<&NavHistor
             button_n += 1;
             let id = format!("b{button_n}");
             index.insert(id.clone(), o.node);
-            o.buttons.push(Button { id, node: o.node, name: o.name.clone(), submits: false, backend: o.backend });
+            o.buttons.push(Button {
+                id,
+                node: o.node,
+                name: o.name.clone(),
+                submits: false,
+                backend: o.backend,
+            });
         }
     }
 
     // --- text -------------------------------------------------------------
-    let main_node = snap.nodes.iter().find(|n| n.role == Role::Main && n.frame == 0).map(|n| n.id);
+    let main_node = snap
+        .nodes
+        .iter()
+        .find(|n| n.role == Role::Main && n.frame == 0)
+        .map(|n| n.id);
     let text_root = main_node.or_else(|| snap.root().map(|r| r.id));
     let (text, text_total) = match text_root {
         Some(r) => {
-            let skip = |n: &Node| n.role == Role::Form || n.role.is_field() || n.role == Role::LabelText;
+            let skip =
+                |n: &Node| n.role == Role::Form || n.role.is_field() || n.role == Role::LabelText;
             let full = snap.text_under_skipping(r, budget.max_text_chars + 1, skip);
-            let total = snap.text_under_skipping(r, usize::MAX, skip).chars().count();
+            let total = snap
+                .text_under_skipping(r, usize::MAX, skip)
+                .chars()
+                .count();
             (cut(&full, budget.max_text_chars), total)
         }
         None => (String::new(), 0),
@@ -573,10 +672,15 @@ pub fn build(snap: &PageSnapshot, goal: Option<&str>, history: Option<&NavHistor
             ));
         }
         if v.pattern_times >= 3 {
-            notes.push(format!("{} arrivals share this page's URL pattern: pagination, or a trap?", v.pattern_times));
+            notes.push(format!(
+                "{} arrivals share this page's URL pattern: pagination, or a trap?",
+                v.pattern_times
+            ));
         }
         if let Some(len) = h.cycle(8) {
-            notes.push(format!("The last steps repeat every {len} page(s): you are going in circles."));
+            notes.push(format!(
+                "The last steps repeat every {len} page(s): you are going in circles."
+            ));
         }
     }
 
@@ -623,7 +727,11 @@ pub fn render(room: &Room) -> String {
             .filter_map(|t| room.frames.get(t).map(|n| format!("{n} {}", t.label())))
             .collect();
         if !parts.is_empty() {
-            s.push_str(&format!("Trust: {} ({}); embedded frames are listed but not entered\n", Trust::Main.label(), parts.join(", ")));
+            s.push_str(&format!(
+                "Trust: {} ({}); embedded frames are listed but not entered\n",
+                Trust::Main.label(),
+                parts.join(", ")
+            ));
         }
     }
     if let Some(g) = &room.goal {
@@ -637,21 +745,35 @@ pub fn render(room: &Room) -> String {
         s.push('\n');
     }
     if !room.exits.is_empty() || room.exits_total > 0 {
-        s.push_str("Exits (best first; +1 promising, 0 neutral, -1 visited, off-topic or third-party):\n");
+        s.push_str(
+            "Exits (best first; +1 promising, 0 neutral, -1 visited, off-topic or third-party):\n",
+        );
         for e in &room.exits {
-            s.push_str(&format!(" {} \"{}\" {} [{}{}{}]\n", e.id, e.name, e.display_url, e.rank,
+            s.push_str(&format!(
+                " {} \"{}\" {} [{}{}{}]\n",
+                e.id,
+                e.name,
+                e.display_url,
+                e.rank,
                 if e.external { ", other site" } else { "" },
-                if e.download { ", download" } else { "" }));
+                if e.download { ", download" } else { "" }
+            ));
         }
         let hidden = room.exits_total.saturating_sub(room.exits.len());
         if hidden > 0 {
-            s.push_str(&format!(" (+{hidden} more; \"look exits\" lists every exit)\n"));
+            s.push_str(&format!(
+                " (+{hidden} more; \"look exits\" lists every exit)\n"
+            ));
         }
     }
     if !room.objects.is_empty() {
         s.push_str("Objects:\n");
         for o in &room.objects {
-            let name = if o.name.is_empty() { String::new() } else { format!(" \"{}\"", cut(&o.name, 80)) };
+            let name = if o.name.is_empty() {
+                String::new()
+            } else {
+                format!(" \"{}\"", cut(&o.name, 80))
+            };
             let extra = match &o.kind {
                 ObjectKind::Table { rows } => format!(" ({rows} rows)"),
                 _ => String::new(),
@@ -668,7 +790,11 @@ pub fn render(room: &Room) -> String {
                     tags.push("required".to_owned());
                 }
                 if let Some(c) = f.checked {
-                    tags.push(if c { "checked".to_owned() } else { "unchecked".to_owned() });
+                    tags.push(if c {
+                        "checked".to_owned()
+                    } else {
+                        "unchecked".to_owned()
+                    });
                 }
                 let value = match (&f.value, f.credential) {
                     (Value::Text(t), false) if !t.is_empty() => format!(" = \"{}\"", cut(t, 60)),
@@ -680,17 +806,36 @@ pub fn render(room: &Room) -> String {
                 } else if f.options.len() <= 6 {
                     format!(" options [{}]", f.options.join(", "))
                 } else {
-                    format!(" options [{} ... +{}]", f.options[..6].join(", "), f.options.len() - 6)
+                    format!(
+                        " options [{} ... +{}]",
+                        f.options[..6].join(", "),
+                        f.options.len() - 6
+                    )
                 };
-                s.push_str(&format!("   {} {} \"{}\"{}{}{}\n", f.id, f.role.as_str(), cut(&f.name, 80), value, options,
-                    if tags.is_empty() { String::new() } else { format!(" [{}]", tags.join("; ")) }));
+                s.push_str(&format!(
+                    "   {} {} \"{}\"{}{}{}\n",
+                    f.id,
+                    f.role.as_str(),
+                    cut(&f.name, 80),
+                    value,
+                    options,
+                    if tags.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" [{}]", tags.join("; "))
+                    }
+                ));
             }
             if o.more_fields > 0 {
                 s.push_str(&format!("   (+{} more fields)\n", o.more_fields));
             }
             for b in &o.buttons {
-                s.push_str(&format!("   {} button \"{}\"{}\n", b.id, cut(&b.name, 80),
-                    if b.submits { " [submits]" } else { "" }));
+                s.push_str(&format!(
+                    "   {} button \"{}\"{}\n",
+                    b.id,
+                    cut(&b.name, 80),
+                    if b.submits { " [submits]" } else { "" }
+                ));
             }
         }
         let hidden = room.objects_total.saturating_sub(room.objects.len());
@@ -699,7 +844,10 @@ pub fn render(room: &Room) -> String {
         }
     }
     if !room.text.is_empty() {
-        s.push_str(&format!("Text ({} of {} chars): {}\n", room.stats.text_chars, room.text_total, room.text));
+        s.push_str(&format!(
+            "Text ({} of {} chars): {}\n",
+            room.stats.text_chars, room.text_total, room.text
+        ));
     }
     for n in &room.notes {
         s.push_str("Note: ");
@@ -732,10 +880,20 @@ pub fn describe(snap: &PageSnapshot, room: &Room, id: &str) -> Result<Detail, St
             .landmark_of(node)
             .map(|l| snap.text_under(l, 400))
             .unwrap_or_default();
-        return Ok(Detail::Exit { id: id.to_owned(), name: n.label().to_owned(), url: u.clone(), region, context });
+        return Ok(Detail::Exit {
+            id: id.to_owned(),
+            name: n.label().to_owned(),
+            url: u.clone(),
+            region,
+            context,
+        });
     }
     if n.role.is_field() {
-        return Ok(Detail::Field(field_of(snap, node, id.trim_start_matches('i').parse::<usize>().unwrap_or(0))));
+        return Ok(Detail::Field(field_of(
+            snap,
+            node,
+            id.trim_start_matches('i').parse::<usize>().unwrap_or(0),
+        )));
     }
     if n.role == Role::Button {
         return Ok(Detail::Button(Button {
@@ -771,17 +929,29 @@ pub fn text_chunk(snap: &PageSnapshot, room: &Room, offset: usize, len: usize) -
         .find(|n| n.role == Role::Main && n.frame == 0)
         .or_else(|| snap.root())
         .map(|n| n.id);
-    let full = root.map(|r| snap.text_under(r, usize::MAX)).unwrap_or_default();
+    let full = root
+        .map(|r| snap.text_under(r, usize::MAX))
+        .unwrap_or_default();
     let total = full.chars().count();
     let text: String = full.chars().skip(offset).take(len).collect();
     let _ = room;
-    Detail::Text { offset, total, text }
+    Detail::Text {
+        offset,
+        total,
+        text,
+    }
 }
 
 /// Render a detail as text.
 pub fn render_detail(d: &Detail) -> String {
     match d {
-        Detail::Exit { id, name, url, region, context } => {
+        Detail::Exit {
+            id,
+            name,
+            url,
+            region,
+            context,
+        } => {
             let mut s = format!("{id} \"{name}\"\n target: {url}\n region: {region}\n");
             if !context.is_empty() {
                 s.push_str(&format!(" context: {}\n", cut(context, 400)));
@@ -794,8 +964,13 @@ pub fn render_detail(d: &Detail) -> String {
                 s.push_str(&format!(" text: {}\n", cut(&o.text, 400)));
             }
             for f in &o.fields {
-                s.push_str(&format!(" {} {} \"{}\"{}\n", f.id, f.role.as_str(), f.name,
-                    if f.credential { " [credential]" } else { "" }));
+                s.push_str(&format!(
+                    " {} {} \"{}\"{}\n",
+                    f.id,
+                    f.role.as_str(),
+                    f.name,
+                    if f.credential { " [credential]" } else { "" }
+                ));
                 if !f.options.is_empty() {
                     s.push_str(&format!("   options: {}\n", f.options.join(", ")));
                 }
@@ -806,14 +981,28 @@ pub fn render_detail(d: &Detail) -> String {
             s
         }
         Detail::Field(f) => {
-            let mut s = format!("{} {} \"{}\"{}\n", f.id, f.role.as_str(), f.name,
-                if f.credential { " [credential: filling needs a grant]" } else { "" });
+            let mut s = format!(
+                "{} {} \"{}\"{}\n",
+                f.id,
+                f.role.as_str(),
+                f.name,
+                if f.credential {
+                    " [credential: filling needs a grant]"
+                } else {
+                    ""
+                }
+            );
             if !f.options.is_empty() {
                 s.push_str(&format!(" options: {}\n", f.options.join(", ")));
             }
             s
         }
-        Detail::Button(b) => format!("{} button \"{}\"{}\n", b.id, b.name, if b.submits { " [submits]" } else { "" }),
+        Detail::Button(b) => format!(
+            "{} button \"{}\"{}\n",
+            b.id,
+            b.name,
+            if b.submits { " [submits]" } else { "" }
+        ),
         Detail::Exits(all) => {
             let mut s = String::from("All exits:\n");
             for (id, name, url, rank) in all {
@@ -821,8 +1010,16 @@ pub fn render_detail(d: &Detail) -> String {
             }
             s
         }
-        Detail::Text { offset, total, text } => {
-            format!("Text {offset}..{} of {total}:\n{}\n", offset + text.chars().count(), text)
+        Detail::Text {
+            offset,
+            total,
+            text,
+        } => {
+            format!(
+                "Text {offset}..{} of {total}:\n{}\n",
+                offset + text.chars().count(),
+                text
+            )
         }
     }
 }
@@ -834,24 +1031,107 @@ mod tests {
     use std::collections::BTreeMap;
 
     fn snap() -> PageSnapshot {
-        let node = |id: NodeId, parent: Option<NodeId>, role: Role, name: &str, url: Option<&str>, extra: Props| Node {
-            id: id, parent, children: vec![], frame: 0, role,
-            name: name.to_owned(), description: String::new(), text: String::new(), value: Value::None,
-            props: extra, url: url.map(str::to_owned), backend: Some(id + 1), credential: false,
+        let node = |id: NodeId,
+                    parent: Option<NodeId>,
+                    role: Role,
+                    name: &str,
+                    url: Option<&str>,
+                    extra: Props| Node {
+            id,
+            parent,
+            children: vec![],
+            frame: 0,
+            role,
+            name: name.to_owned(),
+            description: String::new(),
+            text: String::new(),
+            value: Value::None,
+            props: extra,
+            url: url.map(str::to_owned),
+            backend: Some(id + 1),
+            credential: false,
         };
         let mut nodes = vec![
-            node(0, None, Role::RootWebArea, "Example", None, Props::default()),
-            node(1, Some(0), Role::Navigation, "Primary", None, Props::default()),
-            node(2, Some(1), Role::Link, "Products", Some("https://example.org/products"), Props::default()),
-            node(3, Some(1), Role::Link, "Sign in", Some("https://example.org/login"), Props::default()),
+            node(
+                0,
+                None,
+                Role::RootWebArea,
+                "Example",
+                None,
+                Props::default(),
+            ),
+            node(
+                1,
+                Some(0),
+                Role::Navigation,
+                "Primary",
+                None,
+                Props::default(),
+            ),
+            node(
+                2,
+                Some(1),
+                Role::Link,
+                "Products",
+                Some("https://example.org/products"),
+                Props::default(),
+            ),
+            node(
+                3,
+                Some(1),
+                Role::Link,
+                "Sign in",
+                Some("https://example.org/login"),
+                Props::default(),
+            ),
             node(4, Some(0), Role::Main, "", None, Props::default()),
-            node(5, Some(4), Role::Heading, "Welcome", None, Props { level: Some(1), ..Default::default() }),
+            node(
+                5,
+                Some(4),
+                Role::Heading,
+                "Welcome",
+                None,
+                Props {
+                    level: Some(1),
+                    ..Default::default()
+                },
+            ),
             node(6, Some(4), Role::Paragraph, "", None, Props::default()),
             node(7, Some(4), Role::Form, "Sign in", None, Props::default()),
-            node(8, Some(7), Role::TextBox, "Username", None, Props { editable: true, settable: true, required: true, ..Default::default() }),
-            node(9, Some(7), Role::TextBox, "Password", None, Props { editable: true, settable: true, ..Default::default() }),
+            node(
+                8,
+                Some(7),
+                Role::TextBox,
+                "Username",
+                None,
+                Props {
+                    editable: true,
+                    settable: true,
+                    required: true,
+                    ..Default::default()
+                },
+            ),
+            node(
+                9,
+                Some(7),
+                Role::TextBox,
+                "Password",
+                None,
+                Props {
+                    editable: true,
+                    settable: true,
+                    ..Default::default()
+                },
+            ),
             node(10, Some(7), Role::Button, "Sign in", None, Props::default()),
-            node(11, Some(4), Role::Link, "Skip to content", Some("https://example.org/#main"), Props::default()),
+            node(
+                11,
+                Some(4),
+                Role::Link,
+                "Skip to content",
+                Some("https://example.org/#main"),
+                Props::default(),
+            ),
         ];
         nodes[6].text = "Sign in to your account to manage orders and invoices.".into();
         nodes[9].credential = true;
@@ -865,7 +1145,13 @@ mod tests {
             url: "https://example.org/".into(),
             title: "Example".into(),
             origin: "https://example.org".into(),
-            frames: vec![FrameInfo { id: "f".into(), parent: None, trust: Trust::Main, origin: "https://example.org".into(), url: "https://example.org/".into() }],
+            frames: vec![FrameInfo {
+                id: "f".into(),
+                parent: None,
+                trust: Trust::Main,
+                origin: "https://example.org".into(),
+                url: "https://example.org/".into(),
+            }],
             nodes,
             facts: BTreeMap::new(),
             stats: crate::model::SnapshotStats::default(),
@@ -875,24 +1161,53 @@ mod tests {
     #[test]
     fn room_ranks_exits_against_the_goal_and_marks_visited_ones() {
         let s = snap();
-        let room = build(&s, Some("sign in to my account"), None, &RoomBudget::default());
+        let room = build(
+            &s,
+            Some("sign in to my account"),
+            None,
+            &RoomBudget::default(),
+        );
         let names: Vec<&str> = room.exits.iter().map(|e| e.name.as_str()).collect();
-        assert_eq!(names, vec!["Sign in", "Skip to content", "Products"], "goal words should rank the sign-in link first");
+        assert_eq!(
+            names,
+            vec!["Sign in", "Skip to content", "Products"],
+            "goal words should rank the sign-in link first"
+        );
         assert_eq!(room.exits[0].rank, 1);
         let text = render(&room);
-        assert!(text.contains("i2 textbox \"Password\" [credential: value hidden; filling needs a grant]"), "{text}");
+        assert!(
+            text.contains(
+                "i2 textbox \"Password\" [credential: value hidden; filling needs a grant]"
+            ),
+            "{text}"
+        );
         assert!(text.contains("b1 button \"Sign in\" [submits]"), "{text}");
-        assert!(text.contains("i1 textbox \"Username\" [required]"), "{text}");
-        assert!(text.contains("Text (") && text.contains("manage orders"), "{text}");
+        assert!(
+            text.contains("i1 textbox \"Username\" [required]"),
+            "{text}"
+        );
+        assert!(
+            text.contains("Text (") && text.contains("manage orders"),
+            "{text}"
+        );
         assert!(text.contains("Goal: sign in to my account"), "{text}");
         assert!(room.stats.est_tokens > 0);
         let ids: Vec<String> = room.index.keys().cloned().collect();
-        assert!(ids.contains(&"e1".to_owned()) && ids.contains(&"i1".to_owned()) && ids.contains(&"b1".to_owned()));
+        assert!(
+            ids.contains(&"e1".to_owned())
+                && ids.contains(&"i1".to_owned())
+                && ids.contains(&"b1".to_owned())
+        );
 
         // Once the agent has been to the sign-in page, the exit to it sinks.
         let mut h = NavHistory::new(8);
         h.observe("https://example.org/login");
-        let room = build(&s, Some("sign in to my account"), Some(&h), &RoomBudget::default());
+        let room = build(
+            &s,
+            Some("sign in to my account"),
+            Some(&h),
+            &RoomBudget::default(),
+        );
         let names: Vec<&str> = room.exits.iter().map(|e| e.name.as_str()).collect();
         assert_eq!(names, vec!["Skip to content", "Products", "Sign in"]);
         assert_eq!(room.exits[2].rank, 0);
@@ -901,12 +1216,19 @@ mod tests {
     #[test]
     fn room_without_goal_prefers_main_content_and_fits_the_budget() {
         let s = snap();
-        let small = RoomBudget { max_exits: 1, max_text_chars: 20, ..RoomBudget::default() };
+        let small = RoomBudget {
+            max_exits: 1,
+            max_text_chars: 20,
+            ..RoomBudget::default()
+        };
         let room = build(&s, None, None, &small);
         assert_eq!(room.exits.len(), 1);
         assert_eq!(room.exits_total, 3);
         let text = render(&room);
-        assert!(text.contains("(+2 more; \"look exits\" lists every exit)"), "{text}");
+        assert!(
+            text.contains("(+2 more; \"look exits\" lists every exit)"),
+            "{text}"
+        );
         assert!(room.text.chars().count() <= 23, "{}", room.text);
     }
 
@@ -915,7 +1237,9 @@ mod tests {
         let s = snap();
         let room = build(&s, None, None, &RoomBudget::default());
         let d = describe(&s, &room, "e2").unwrap();
-        let Detail::Exit { url, .. } = d else { panic!() };
+        let Detail::Exit { url, .. } = d else {
+            panic!()
+        };
         assert_eq!(url, "https://example.org/login");
         let d = describe(&s, &room, "exits").unwrap();
         let Detail::Exits(all) = d else { panic!() };

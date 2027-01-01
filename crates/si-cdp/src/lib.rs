@@ -20,7 +20,7 @@
 //! Only loopback is accepted for the debugging endpoint, and only `ws://`.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
+#![allow(missing_docs)] // data-carrying structs are documented at the type, not per field
 
 pub mod browser;
 pub mod http;

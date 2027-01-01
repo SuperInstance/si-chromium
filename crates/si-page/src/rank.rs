@@ -94,10 +94,14 @@ const MORE_WORDS: &[&str] = &["next", "older", "previous", "prev", "more", "load
 pub fn is_pagination(name: &str) -> bool {
     let words = tokenize(name);
     if words.is_empty() {
-        return name.chars().all(|c| c.is_ascii_digit() || c.is_whitespace());
+        return name
+            .chars()
+            .all(|c| c.is_ascii_digit() || c.is_whitespace());
     }
     words.len() <= 2
-        && words.iter().any(|w| MORE_WORDS.contains(&w.as_str()) || w.chars().all(|c| c.is_ascii_digit()))
+        && words
+            .iter()
+            .any(|w| MORE_WORDS.contains(&w.as_str()) || w.chars().all(|c| c.is_ascii_digit()))
 }
 
 #[cfg(test)]
@@ -106,7 +110,10 @@ mod tests {
 
     #[test]
     fn tokenize_drops_stopwords_and_case() {
-        assert_eq!(tokenize("Sign in to the Example account!"), vec!["sign", "example", "account"]);
+        assert_eq!(
+            tokenize("Sign in to the Example account!"),
+            vec!["sign", "example", "account"]
+        );
         assert_eq!(tokenize("Rust 1.75 is out"), vec!["rust", "1", "75"]);
     }
 

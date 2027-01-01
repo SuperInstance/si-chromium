@@ -1,5 +1,5 @@
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
+#![allow(missing_docs)] // data-carrying structs are documented at the type, not per field
 
 //! # si-page
 //!
@@ -42,7 +42,8 @@ pub mod room;
 pub mod source;
 pub mod url;
 
-pub use model::{DomFact, FrameInfo, Node, NodeId, PageSnapshot, Props, Role, SnapshotStats, Trust, Value};
+pub use model::{
+    DomFact, FrameInfo, Node, NodeId, PageSnapshot, Props, Role, SnapshotStats, Trust, Value,
+};
 pub use room::{Room, RoomBudget, RoomStats};
 pub use source::PageSource;
-

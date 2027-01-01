@@ -78,8 +78,19 @@ pub fn is_credential(role: &Role, name: &str, fact: Option<&DomFact>) -> bool {
             }
         }
         const ATTR_MARKERS: &[&str] = &[
-            "pass", "pwd", "secret", "token", "otp", "cvv", "csc", "card", "ssn", "apikey",
-            "api_key", "privatekey", "private_key",
+            "pass",
+            "pwd",
+            "secret",
+            "token",
+            "otp",
+            "cvv",
+            "csc",
+            "card",
+            "ssn",
+            "apikey",
+            "api_key",
+            "privatekey",
+            "private_key",
         ];
         let attr = format!(
             "{} {}",
@@ -206,7 +217,11 @@ pub fn build(raw: &RawPage) -> Result<PageSnapshot, IngestError> {
     let root_idx = raw
         .frames
         .iter()
-        .position(|f| f.parent.as_deref().map_or(true, |p| !raw.frames.iter().any(|x| x.id == p)))
+        .position(|f| {
+            f.parent
+                .as_deref()
+                .map_or(true, |p| !raw.frames.iter().any(|x| x.id == p))
+        })
         .ok_or(IngestError::NoMainFrame)?;
     let main_origin = {
         let o = &raw.frames[root_idx].origin;
@@ -223,9 +238,12 @@ pub fn build(raw: &RawPage) -> Result<PageSnapshot, IngestError> {
     for (i, old_idx) in order.iter().enumerate() {
         id_to_index.insert(raw.frames[*old_idx].id.as_str(), i as u32);
     }
-    for (_new_idx, old_idx) in order.iter().enumerate() {
+    for old_idx in order.iter() {
         let f = &raw.frames[*old_idx];
-        let parent = f.parent.as_deref().and_then(|p| id_to_index.get(p).copied());
+        let parent = f
+            .parent
+            .as_deref()
+            .and_then(|p| id_to_index.get(p).copied());
         let trust = if *old_idx == root_idx {
             Trust::Main
         } else if f.sandboxed {
@@ -293,7 +311,10 @@ pub fn build(raw: &RawPage) -> Result<PageSnapshot, IngestError> {
                     kept_ancestor[i] = Some(c);
                     break;
                 }
-                cur = nodes[c].parent_id.as_deref().and_then(|p| by_id.get(p).copied());
+                cur = nodes[c]
+                    .parent_id
+                    .as_deref()
+                    .and_then(|p| by_id.get(p).copied());
             }
         }
         // pass 2: fold text runs into their nearest kept ancestor
@@ -307,7 +328,10 @@ pub fn build(raw: &RawPage) -> Result<PageSnapshot, IngestError> {
             // only when the run above it was not itself a run.
             if n.role.as_deref() == Some("InlineTextBox") {
                 if let Some(parent) = n.parent_id.as_deref().and_then(|p| by_id.get(p).copied()) {
-                    if matches!(nodes[parent].role.as_deref(), Some("StaticText") | Some("LabelText")) {
+                    if matches!(
+                        nodes[parent].role.as_deref(),
+                        Some("StaticText") | Some("LabelText")
+                    ) {
                         dropped += 1;
                         continue;
                     }
@@ -501,15 +525,35 @@ mod tests {
 
     #[test]
     fn credential_rules() {
-        let pw = DomFact { tag: "INPUT".into(), input_type: Some("password".into()), ..Default::default() };
+        let pw = DomFact {
+            tag: "INPUT".into(),
+            input_type: Some("password".into()),
+            ..Default::default()
+        };
         assert!(is_credential(&Role::TextBox, "Username", Some(&pw)));
-        let cc = DomFact { tag: "INPUT".into(), autocomplete: Some("cc-number".into()), ..Default::default() };
+        let cc = DomFact {
+            tag: "INPUT".into(),
+            autocomplete: Some("cc-number".into()),
+            ..Default::default()
+        };
         assert!(is_credential(&Role::TextBox, "Number", Some(&cc)));
-        let named = DomFact { tag: "INPUT".into(), name_attr: Some("api_key".into()), ..Default::default() };
+        let named = DomFact {
+            tag: "INPUT".into(),
+            name_attr: Some("api_key".into()),
+            ..Default::default()
+        };
         assert!(is_credential(&Role::TextBox, "Key", Some(&named)));
         assert!(is_credential(&Role::TextBox, "One-time code", None));
-        let plain = DomFact { tag: "INPUT".into(), input_type: Some("text".into()), ..Default::default() };
-        assert!(!is_credential(&Role::TextBox, "Username or email address", Some(&plain)));
+        let plain = DomFact {
+            tag: "INPUT".into(),
+            input_type: Some("text".into()),
+            ..Default::default()
+        };
+        assert!(!is_credential(
+            &Role::TextBox,
+            "Username or email address",
+            Some(&plain)
+        ));
         assert!(!is_credential(&Role::Button, "Password options", None));
         assert!(!is_credential(&Role::Link, "Reset password", None));
     }

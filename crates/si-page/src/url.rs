@@ -41,7 +41,13 @@ impl ParsedUrl {
             let q: Vec<String> = self
                 .query
                 .iter()
-                .map(|(k, v)| if v.is_empty() { k.clone() } else { format!("{k}={v}") })
+                .map(|(k, v)| {
+                    if v.is_empty() {
+                        k.clone()
+                    } else {
+                        format!("{k}={v}")
+                    }
+                })
                 .collect();
             format!("{}?{}", self.path, q.join("&"))
         }
@@ -117,7 +123,10 @@ pub fn parse(url: &str) -> ParsedUrl {
     let (end, _) = split_once_any(rest, &['?', '#']);
     out.path = rest[..end].to_owned();
     let after = &rest[end..];
-    let after = after.strip_prefix('?').or_else(|| after.strip_prefix('#')).unwrap_or(after);
+    let after = after
+        .strip_prefix('?')
+        .or_else(|| after.strip_prefix('#'))
+        .unwrap_or(after);
     if rest[end..].starts_with('?') {
         let (qend, _) = split_once_any(after, &['#']);
         for pair in after[..qend].split('&') {
@@ -125,7 +134,9 @@ pub fn parse(url: &str) -> ParsedUrl {
                 continue;
             }
             match pair.find('=') {
-                Some(i) => out.query.push((pair[..i].to_owned(), pair[i + 1..].to_owned())),
+                Some(i) => out
+                    .query
+                    .push((pair[..i].to_owned(), pair[i + 1..].to_owned())),
                 None => out.query.push((pair.to_owned(), String::new())),
             }
         }
@@ -138,12 +149,22 @@ pub fn parse(url: &str) -> ParsedUrl {
 
 /// Resolve `reference` against `base`, enough for `href` and `src` values.
 pub fn resolve(base: &str, reference: &str) -> String {
-    if reference.contains("://") || reference.starts_with("data:") || reference.starts_with("about:") {
+    if reference.contains("://")
+        || reference.starts_with("data:")
+        || reference.starts_with("about:")
+    {
         return reference.to_owned();
     }
     let b = parse(base);
     if reference.starts_with('#') {
-        return format!("{}{}", ParsedUrl { fragment: String::new(), ..b }.to_string(), reference);
+        return format!(
+            "{}{}",
+            ParsedUrl {
+                fragment: String::new(),
+                ..b
+            },
+            reference
+        );
     }
     if reference.starts_with('/') {
         return format!("{}{}", b.origin(), reference);
@@ -295,7 +316,10 @@ mod tests {
         assert!(p.has_userinfo);
         assert_eq!(p.host, "example.org:8443");
         assert_eq!(p.path, "/a/b");
-        assert_eq!(p.query, vec![("x".into(), "1".into()), ("y".into(), "2".into())]);
+        assert_eq!(
+            p.query,
+            vec![("x".into(), "1".into()), ("y".into(), "2".into())]
+        );
         assert_eq!(p.fragment, "frag");
         assert_eq!(p.origin(), "https://example.org:8443");
     }
@@ -339,6 +363,9 @@ mod tests {
         assert_eq!(resolve("https://x.org/a/b", "/c"), "https://x.org/c");
         assert_eq!(resolve("https://x.org/a/b", "c"), "https://x.org/a/c");
         assert_eq!(resolve("https://x.org/a/b", "#f"), "https://x.org/a/b#f");
-        assert_eq!(resolve("https://x.org/a/b", "https://y.org/"), "https://y.org/");
+        assert_eq!(
+            resolve("https://x.org/a/b", "https://y.org/"),
+            "https://y.org/"
+        );
     }
 }

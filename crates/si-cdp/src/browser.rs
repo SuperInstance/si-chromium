@@ -48,7 +48,12 @@ pub struct LaunchOptions {
 
 impl Default for LaunchOptions {
     fn default() -> LaunchOptions {
-        LaunchOptions { binary: None, extra_args: Vec::new(), user_data_dir: None, timeout: Duration::from_secs(30) }
+        LaunchOptions {
+            binary: None,
+            extra_args: Vec::new(),
+            user_data_dir: None,
+            timeout: Duration::from_secs(30),
+        }
     }
 }
 
@@ -62,7 +67,12 @@ impl LaunchOptions {
             .split_whitespace()
             .map(str::to_owned)
             .collect();
-        LaunchOptions { binary, extra_args, user_data_dir: None, timeout: Duration::from_secs(30) }
+        LaunchOptions {
+            binary,
+            extra_args,
+            user_data_dir: None,
+            timeout: Duration::from_secs(30),
+        }
     }
 }
 
@@ -81,21 +91,35 @@ fn find_binary(explicit: Option<&Path>) -> Result<PathBuf, CdpError> {
         if p.exists() {
             return Ok(p.to_path_buf());
         }
-        return Err(CdpError::Transport(format!("{}: browser binary not found (set SI_CHROME)", p.display())));
+        return Err(CdpError::Transport(format!(
+            "{}: browser binary not found (set SI_CHROME)",
+            p.display()
+        )));
     }
     if let Some(p) = std::env::var_os("SI_CHROME") {
         let p = PathBuf::from(p);
         if p.exists() {
             return Ok(p);
         }
-        return Err(CdpError::Transport(format!("{}: $SI_CHROME does not exist", p.display())));
+        return Err(CdpError::Transport(format!(
+            "{}: $SI_CHROME does not exist",
+            p.display()
+        )));
     }
-    for name in ["chrome-headless-shell", "chromium", "chromium-browser", "google-chrome", "chrome"] {
+    for name in [
+        "chrome-headless-shell",
+        "chromium",
+        "chromium-browser",
+        "google-chrome",
+        "chrome",
+    ] {
         if let Ok(path) = which(name) {
             return Ok(path);
         }
     }
-    Err(CdpError::Transport("no browser found: set SI_CHROME to a Chrome or Chromium binary".into()))
+    Err(CdpError::Transport(
+        "no browser found: set SI_CHROME to a Chrome or Chromium binary".into(),
+    ))
 }
 
 fn which(name: &str) -> Result<PathBuf, ()> {
@@ -103,7 +127,9 @@ fn which(name: &str) -> Result<PathBuf, ()> {
     for dir in std::env::split_paths(&path) {
         let candidate = dir.join(name);
         if candidate.is_file() {
-            let ok = std::fs::metadata(&candidate).map(|m| m.is_file()).unwrap_or(false);
+            let ok = std::fs::metadata(&candidate)
+                .map(|m| m.is_file())
+                .unwrap_or(false);
             if ok {
                 return Ok(candidate);
             }
@@ -116,11 +142,18 @@ impl Browser {
     /// Start a browser and connect to its debugging port.
     pub fn launch(opts: &LaunchOptions) -> Result<Browser, CdpError> {
         let binary = find_binary(opts.binary.as_deref())?;
-        let user_data_dir = opts
-            .user_data_dir
-            .clone()
-            .unwrap_or_else(|| std::env::temp_dir().join(format!("si-chrome-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0))));
-        std::fs::create_dir_all(&user_data_dir).map_err(|e| CdpError::Transport(format!("{}: {e}", user_data_dir.display())))?;
+        let user_data_dir = opts.user_data_dir.clone().unwrap_or_else(|| {
+            std::env::temp_dir().join(format!(
+                "si-chrome-{}-{}",
+                std::process::id(),
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_nanos())
+                    .unwrap_or(0)
+            ))
+        });
+        std::fs::create_dir_all(&user_data_dir)
+            .map_err(|e| CdpError::Transport(format!("{}: {e}", user_data_dir.display())))?;
         let mut args: Vec<String> = vec![
             "--headless".into(),
             "--remote-debugging-port=0".into(),
@@ -148,17 +181,32 @@ impl Browser {
                 if let (Some(port), Some(path)) = (port, path) {
                     let url = format!("ws://127.0.0.1:{port}{path}");
                     let conn = Connection::connect(&url, DEFAULT_TIMEOUT)?;
-                    let version = http::version("127.0.0.1", port, DEFAULT_TIMEOUT).map_err(|e| CdpError::Transport(e.to_string()))?;
-                    return Ok(Browser { conn, child: Some(child), user_data_dir: Some(user_data_dir), version });
+                    let version = http::version("127.0.0.1", port, DEFAULT_TIMEOUT)
+                        .map_err(|e| CdpError::Transport(e.to_string()))?;
+                    return Ok(Browser {
+                        conn,
+                        child: Some(child),
+                        user_data_dir: Some(user_data_dir),
+                        version,
+                    });
                 }
             }
-            if let Some(status) = child.try_wait().map_err(|e| CdpError::Transport(e.to_string()))? {
-                return Err(CdpError::Transport(format!("{} exited before opening its debugging port ({status})", binary.display())));
+            if let Some(status) = child
+                .try_wait()
+                .map_err(|e| CdpError::Transport(e.to_string()))?
+            {
+                return Err(CdpError::Transport(format!(
+                    "{} exited before opening its debugging port ({status})",
+                    binary.display()
+                )));
             }
             if Instant::now() > deadline {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err(CdpError::Transport(format!("{} did not open a debugging port in time", binary.display())));
+                return Err(CdpError::Transport(format!(
+                    "{} did not open a debugging port in time",
+                    binary.display()
+                )));
             }
             std::thread::sleep(Duration::from_millis(50));
         }
@@ -169,8 +217,14 @@ impl Browser {
     pub fn connect(ws_url: &str) -> Result<Browser, CdpError> {
         let (_, port, _) = crate::ws::parse_ws_url(ws_url)?;
         let conn = Connection::connect(ws_url, DEFAULT_TIMEOUT)?;
-        let version = http::version("127.0.0.1", port, DEFAULT_TIMEOUT).map_err(|e| CdpError::Transport(e.to_string()))?;
-        Ok(Browser { conn, child: None, user_data_dir: None, version })
+        let version = http::version("127.0.0.1", port, DEFAULT_TIMEOUT)
+            .map_err(|e| CdpError::Transport(e.to_string()))?;
+        Ok(Browser {
+            conn,
+            child: None,
+            user_data_dir: None,
+            version,
+        })
     }
 
     /// The browser-level connection.
@@ -194,7 +248,8 @@ impl Browser {
 
     /// Close a page by target id.
     pub fn close_target(&mut self, target_id: &str) -> Result<(), CdpError> {
-        self.conn.call("Target.closeTarget", json!({ "targetId": target_id }), None)?;
+        self.conn
+            .call("Target.closeTarget", json!({ "targetId": target_id }), None)?;
         Ok(())
     }
 }
@@ -221,18 +276,29 @@ pub struct Page {
     pub settle_timeout: Duration,
 }
 
-const INTERESTING_TAGS: &[&str] = &["A", "AREA", "INPUT", "TEXTAREA", "SELECT", "BUTTON", "FORM", "IFRAME", "FRAME"];
+const INTERESTING_TAGS: &[&str] = &[
+    "A", "AREA", "INPUT", "TEXTAREA", "SELECT", "BUTTON", "FORM", "IFRAME", "FRAME",
+];
 
 impl Page {
     /// Wrap an attachment created elsewhere (a mock browser, a test).
     pub fn attach(mut conn: Connection, target_id: String) -> Result<Page, CdpError> {
         let session = conn
-            .call("Target.attachToTarget", json!({ "targetId": target_id, "flatten": true }), None)?
+            .call(
+                "Target.attachToTarget",
+                json!({ "targetId": target_id, "flatten": true }),
+                None,
+            )?
             .get("sessionId")
             .and_then(Value::as_str)
             .ok_or_else(|| CdpError::Shape("Target.attachToTarget without sessionId".into()))?
             .to_owned();
-        Ok(Page { conn, target_id, session, settle_timeout: Duration::from_secs(15) })
+        Ok(Page {
+            conn,
+            target_id,
+            session,
+            settle_timeout: Duration::from_secs(15),
+        })
     }
 
     fn call(&mut self, method: &str, params: Value) -> Result<Value, CdpError> {
@@ -264,7 +330,10 @@ impl Page {
                 .unwrap_or("exception");
             return Err(CdpError::Shape(text.chars().take(300).collect()));
         }
-        Ok(r.get("result").and_then(|res| res.get("value")).cloned().unwrap_or(Value::Null))
+        Ok(r.get("result")
+            .and_then(|res| res.get("value"))
+            .cloned()
+            .unwrap_or(Value::Null))
     }
 
     /// Evaluate JavaScript that returns a string.
@@ -289,7 +358,9 @@ impl Page {
     pub fn navigate(&mut self, url: &str) -> Result<(), CdpError> {
         let r = self.call("Page.navigate", json!({ "url": url }))?;
         if let Some(err) = r.get("errorText").and_then(Value::as_str) {
-            return Err(CdpError::Transport(format!("navigation to {url} failed: {err}")));
+            return Err(CdpError::Transport(format!(
+                "navigation to {url} failed: {err}"
+            )));
         }
         self.settle()
     }
@@ -302,7 +373,8 @@ impl Page {
         let mut last = String::new();
         let mut stable = 0u32;
         loop {
-            if let (Ok(state), Ok(url)) = (self.evaluate_string("document.readyState"), self.url()) {
+            if let (Ok(state), Ok(url)) = (self.evaluate_string("document.readyState"), self.url())
+            {
                 if state == "complete" && url == last {
                     stable += 1;
                     if stable >= 2 {
@@ -314,7 +386,10 @@ impl Page {
                 last = url;
             }
             if Instant::now() > deadline {
-                return Err(CdpError::Timeout(format!("page did not settle within {} ms", self.settle_timeout.as_millis())));
+                return Err(CdpError::Timeout(format!(
+                    "page did not settle within {} ms",
+                    self.settle_timeout.as_millis()
+                )));
             }
             std::thread::sleep(Duration::from_millis(80));
         }
@@ -346,16 +421,30 @@ impl Page {
         let mut out = Vec::new();
         let mut sandboxed = Vec::new();
         fn attrs_of(node: &Value) -> Vec<String> {
-            node.get("attributes").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(str::to_owned).collect()).unwrap_or_default()
+            node.get("attributes")
+                .and_then(Value::as_array)
+                .map(|a| {
+                    a.iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_owned)
+                        .collect()
+                })
+                .unwrap_or_default()
         }
         fn walk(node: &Value, out: &mut Vec<Value>, sandboxed: &mut Vec<bool>, depth: usize) {
             if depth > 400 {
                 return;
             }
-            let name = node.get("nodeName").and_then(Value::as_str).unwrap_or_default();
+            let name = node
+                .get("nodeName")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
             let attrs = attrs_of(node);
             let get = |k: &str| -> Option<String> {
-                attrs.chunks(2).find(|c| c.len() == 2 && c[0].eq_ignore_ascii_case(k)).map(|c| c[1].clone())
+                attrs
+                    .chunks(2)
+                    .find(|c| c.len() == 2 && c[0].eq_ignore_ascii_case(k))
+                    .map(|c| c[1].clone())
             };
             let interesting = INTERESTING_TAGS.contains(&name)
                 || get("contenteditable").is_some()
@@ -363,7 +452,9 @@ impl Page {
                 || get("data-testid").is_some();
             if interesting {
                 if let Some(backend) = node.get("backendNodeId").and_then(Value::as_u64) {
-                    out.push(json!({ "backendNodeId": backend, "nodeName": name, "attributes": attrs }));
+                    out.push(
+                        json!({ "backendNodeId": backend, "nodeName": name, "attributes": attrs }),
+                    );
                 }
             }
             if name == "IFRAME" || name == "FRAME" {
@@ -400,10 +491,17 @@ impl Page {
         let url = self.url().unwrap_or_default();
         let mut frame_values = Vec::new();
         let mut ax = Vec::new();
-        let mut frames_done = 0usize;
-        for f in &frames {
-            let id = f.get("id").and_then(Value::as_str).unwrap_or_default().to_owned();
-            let u = f.get("url").and_then(Value::as_str).unwrap_or_default().to_owned();
+        for (frames_done, f) in frames.iter().enumerate() {
+            let id = f
+                .get("id")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned();
+            let u = f
+                .get("url")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned();
             frame_values.push(json!({
                 "id": id,
                 "parentId": f.get("parentId"),
@@ -412,7 +510,6 @@ impl Page {
                 // frame 0 is the main document; child i is hosted by iframe i-1
                 "sandboxed": frames_done > 0 && iframe_sandboxed.get(frames_done - 1).copied().unwrap_or(false),
             }));
-            frames_done += 1;
             let nodes = self.call("Accessibility.getFullAXTree", json!({ "frameId": id }))?;
             ax.push(json!({ "frameId": id, "nodes": nodes.get("nodes").cloned().unwrap_or(Value::Array(Vec::new())) }));
         }
@@ -428,7 +525,10 @@ impl Page {
     /// Click the element with backend id `backend`, at the centre of its
     /// first layout quad.
     pub fn click(&mut self, backend: u32) -> Result<(), CdpError> {
-        self.call("DOM.scrollIntoViewIfNeeded", json!({ "backendNodeId": backend }))?;
+        self.call(
+            "DOM.scrollIntoViewIfNeeded",
+            json!({ "backendNodeId": backend }),
+        )?;
         let quads = self
             .call("DOM.getContentQuads", json!({ "backendNodeId": backend }))?
             .get("quads")
@@ -443,7 +543,10 @@ impl Page {
         let nums: Vec<f64> = quad.iter().filter_map(Value::as_f64).collect();
         let x = (nums[0] + nums[2] + nums[4] + nums[6]) / 4.0;
         let y = (nums[1] + nums[3] + nums[5] + nums[7]) / 4.0;
-        self.call("Input.dispatchMouseEvent", json!({ "type": "mouseMoved", "x": x, "y": y }))?;
+        self.call(
+            "Input.dispatchMouseEvent",
+            json!({ "type": "mouseMoved", "x": x, "y": y }),
+        )?;
         self.call("Input.dispatchMouseEvent", json!({ "type": "mousePressed", "x": x, "y": y, "button": "left", "buttons": 1, "clickCount": 1 }))?;
         self.call("Input.dispatchMouseEvent", json!({ "type": "mouseReleased", "x": x, "y": y, "button": "left", "buttons": 0, "clickCount": 1 }))?;
         Ok(())
@@ -482,7 +585,10 @@ impl Page {
                 "returnByValue": true
             }),
         )?;
-        Ok(r.get("result").and_then(|res| res.get("value")).and_then(Value::as_bool).unwrap_or(false))
+        Ok(r.get("result")
+            .and_then(|res| res.get("value"))
+            .and_then(Value::as_bool)
+            .unwrap_or(false))
     }
 
     /// Press one key.
@@ -508,19 +614,36 @@ impl Page {
             Scroll::Left => (-amount, 0.0),
             Scroll::Right => (amount, 0.0),
         };
-        self.call("Input.dispatchMouseEvent", json!({ "type": "mouseWheel", "x": 0, "y": 0, "deltaX": dx, "deltaY": dy }))?;
+        self.call(
+            "Input.dispatchMouseEvent",
+            json!({ "type": "mouseWheel", "x": 0, "y": 0, "deltaX": dx, "deltaY": dy }),
+        )?;
         Ok(())
     }
 
     fn history_step(&mut self, delta: i64) -> Result<(), CdpError> {
         let h = self.call("Page.getNavigationHistory", json!({}))?;
         let index = h.get("currentIndex").and_then(Value::as_i64).unwrap_or(0);
-        let entries = h.get("entries").and_then(Value::as_array).cloned().unwrap_or_default();
+        let entries = h
+            .get("entries")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
         let target = index + delta;
         if target < 0 || target >= entries.len() as i64 {
-            return Err(CdpError::Transport(if delta < 0 { "no page to go back to" } else { "no page to go forward to" }.into()));
+            return Err(CdpError::Transport(
+                if delta < 0 {
+                    "no page to go back to"
+                } else {
+                    "no page to go forward to"
+                }
+                .into(),
+            ));
         }
-        let id = entries[target as usize].get("id").cloned().unwrap_or(Value::Null);
+        let id = entries[target as usize]
+            .get("id")
+            .cloned()
+            .unwrap_or(Value::Null);
         self.call("Page.navigateToHistoryEntry", json!({ "entryId": id }))?;
         self.settle()
     }
@@ -559,7 +682,11 @@ impl Page {
                 "returnByValue": true
             }),
         )?;
-        Ok(r.get("result").and_then(|res| res.get("value")).and_then(Value::as_str).unwrap_or_default().to_owned())
+        Ok(r.get("result")
+            .and_then(|res| res.get("value"))
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned())
     }
 
     /// A PNG screenshot of the viewport.
@@ -571,7 +698,11 @@ impl Page {
 
     /// Close the page.
     pub fn close(mut self) -> Result<(), CdpError> {
-        self.conn.call("Target.closeTarget", json!({ "targetId": self.target_id }), None)?;
+        self.conn.call(
+            "Target.closeTarget",
+            json!({ "targetId": self.target_id }),
+            None,
+        )?;
         Ok(())
     }
 }
@@ -615,10 +746,18 @@ fn key_descriptors(key: &str) -> (String, u32, String) {
 /// Read the `DevToolsActivePort` file of a running Chrome profile and
 /// return its WebSocket URL.
 pub fn devtools_url(profile_dir: &Path) -> Result<String, CdpError> {
-    let text = std::fs::read_to_string(profile_dir.join("DevToolsActivePort")).map_err(|e| CdpError::Transport(format!("DevToolsActivePort: {e}")))?;
+    let text = std::fs::read_to_string(profile_dir.join("DevToolsActivePort"))
+        .map_err(|e| CdpError::Transport(format!("DevToolsActivePort: {e}")))?;
     let mut lines = text.lines();
-    let port = lines.next().and_then(|l| l.trim().parse::<u16>().ok()).ok_or_else(|| CdpError::Transport("DevToolsActivePort has no port".into()))?;
-    let path = lines.next().unwrap_or("/devtools/browser").trim().to_owned();
+    let port = lines
+        .next()
+        .and_then(|l| l.trim().parse::<u16>().ok())
+        .ok_or_else(|| CdpError::Transport("DevToolsActivePort has no port".into()))?;
+    let path = lines
+        .next()
+        .unwrap_or("/devtools/browser")
+        .trim()
+        .to_owned();
     Ok(format!("ws://127.0.0.1:{port}{path}"))
 }
 

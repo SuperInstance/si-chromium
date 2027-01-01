@@ -47,7 +47,9 @@ impl std::fmt::Display for VerbError {
 impl std::error::Error for VerbError {}
 
 /// The kind of thing a verb does, which decides whether it needs a grant.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum Class {
     /// Reading the page: always allowed.
@@ -93,10 +95,45 @@ impl Class {
 
 /// Words in a control's name that mean "this changes something".
 const COMMIT_WORDS: &[&str] = &[
-    "delete", "remove", "purchase", "buy", "pay", "checkout", "send", "confirm", "submit", "transfer",
-    "withdraw", "sign in", "sign up", "log in", "register", "agree", "accept", "place order", "book",
-    "unsubscribe", "cancel", "close account", "block", "report", "revoke", "approve", "deploy", "merge",
-    "publish", "post", "reply", "save", "update", "apply", "donate", "bid", "sell", "rename", "archive",
+    "delete",
+    "remove",
+    "purchase",
+    "buy",
+    "pay",
+    "checkout",
+    "send",
+    "confirm",
+    "submit",
+    "transfer",
+    "withdraw",
+    "sign in",
+    "sign up",
+    "log in",
+    "register",
+    "agree",
+    "accept",
+    "place order",
+    "book",
+    "unsubscribe",
+    "cancel",
+    "close account",
+    "block",
+    "report",
+    "revoke",
+    "approve",
+    "deploy",
+    "merge",
+    "publish",
+    "post",
+    "reply",
+    "save",
+    "update",
+    "apply",
+    "donate",
+    "bid",
+    "sell",
+    "rename",
+    "archive",
 ];
 
 /// Whether a control's name says it commits something.
@@ -136,7 +173,10 @@ impl Verb {
         };
         let unquote = |s: &str| -> String {
             let s = s.trim();
-            if s.len() >= 2 && ((s.starts_with('"') && s.ends_with('"')) || (s.starts_with('\'') && s.ends_with('\''))) {
+            if s.len() >= 2
+                && ((s.starts_with('"') && s.ends_with('"'))
+                    || (s.starts_with('\'') && s.ends_with('\'')))
+            {
                 s[1..s.len() - 1].to_owned()
             } else {
                 s.to_owned()
@@ -207,7 +247,11 @@ impl Verb {
     pub fn parse_first(text: &str) -> Result<Verb, VerbError> {
         let mut last = VerbError("no verb in the text".into());
         for line in text.lines() {
-            let line = line.trim().trim_start_matches('`').trim_end_matches('`').trim();
+            let line = line
+                .trim()
+                .trim_start_matches('`')
+                .trim_end_matches('`')
+                .trim();
             if line.is_empty() {
                 continue;
             }
@@ -253,7 +297,9 @@ impl Verb {
                     format!("fill {target} {}", quote_if_needed(value))
                 }
             }
-            Verb::Select { target, option } => format!("select {target} {}", quote_if_needed(option)),
+            Verb::Select { target, option } => {
+                format!("select {target} {}", quote_if_needed(option))
+            }
             Verb::Press { key } => format!("press {key}"),
             Verb::Scroll { direction, amount } => {
                 let d = match direction {
@@ -278,7 +324,9 @@ impl Verb {
         match self {
             Verb::Look { target } => target.as_deref(),
             Verb::Go { exit } => Some(exit.as_str()),
-            Verb::Click { target } | Verb::Fill { target, .. } | Verb::Select { target, .. } => Some(target.as_str()),
+            Verb::Click { target } | Verb::Fill { target, .. } | Verb::Select { target, .. } => {
+                Some(target.as_str())
+            }
             _ => None,
         }
     }
@@ -295,20 +343,41 @@ fn quote_if_needed(s: &str) -> String {
 /// What a verb would do, given the page it would do it on.
 ///
 /// Returns the class and, for navigations, the URL they would go to.
-pub fn classify(verb: &Verb, snap: &PageSnapshot, room: &Room, focus: &Focus) -> (Class, Option<String>) {
+pub fn classify(
+    verb: &Verb,
+    snap: &PageSnapshot,
+    room: &Room,
+    focus: &Focus,
+) -> (Class, Option<String>) {
     let node_of = |id: &str| room.index.get(id).copied();
-    let credential_of = |id: &str| node_of(id).map(|n| snap.node(n).credential).unwrap_or(false);
-    let role_of = |id: &str| node_of(id).map(|n| snap.node(n).role.clone());
-    let first_party = |id: &str| node_of(id).map(|n| snap.frame(snap.node(n).frame).trust.is_first_party()).unwrap_or(true);
+    let credential_of = |id: &str| {
+        node_of(id)
+            .map(|n| snap.node(n).credential)
+            .unwrap_or(false)
+    };
+    let _role_of = |id: &str| node_of(id).map(|n| snap.node(n).role.clone());
+    let first_party = |id: &str| {
+        node_of(id)
+            .map(|n| snap.frame(snap.node(n).frame).trust.is_first_party())
+            .unwrap_or(true)
+    };
     match verb {
         Verb::Look { .. } | Verb::Read { .. } => (Class::Read, None),
         Verb::Back | Verb::Forward | Verb::Reload | Verb::Scroll { .. } => (Class::Navigate, None),
         Verb::Goto { url } => (Class::Navigate, Some(url.clone())),
-        Verb::Go { exit } => (Class::Navigate, node_of(exit).and_then(|n| snap.node(n).url.clone())),
+        Verb::Go { exit } => (
+            Class::Navigate,
+            node_of(exit).and_then(|n| snap.node(n).url.clone()),
+        ),
         Verb::Click { target } => {
-            let Some(node) = node_of(target) else { return (Class::Interact, None) };
+            let Some(node) = node_of(target) else {
+                return (Class::Interact, None);
+            };
             let n = snap.node(node);
-            let download = n.backend.and_then(|b| snap.facts.get(&b)).is_some_and(|f| f.download);
+            let download = n
+                .backend
+                .and_then(|b| snap.facts.get(&b))
+                .is_some_and(|f| f.download);
             if download {
                 return (Class::Download, n.url.clone());
             }
@@ -317,12 +386,22 @@ pub fn classify(verb: &Verb, snap: &PageSnapshot, room: &Room, focus: &Focus) ->
             }
             if n.role == Role::Button {
                 let submits = snap.form_of(node).is_some();
-                if submits || is_commit_name(n.label()) || !snap.frame(n.frame).trust.is_first_party() {
+                if submits
+                    || is_commit_name(n.label())
+                    || !snap.frame(n.frame).trust.is_first_party()
+                {
                     return (Class::Commit, None);
                 }
             }
             if n.role.is_field() {
-                return (if snap.frame(n.frame).trust.is_first_party() { Class::Interact } else { Class::Commit }, None);
+                return (
+                    if snap.frame(n.frame).trust.is_first_party() {
+                        Class::Interact
+                    } else {
+                        Class::Commit
+                    },
+                    None,
+                );
             }
             if is_commit_name(n.label()) {
                 return (Class::Commit, None);
@@ -333,7 +412,14 @@ pub fn classify(verb: &Verb, snap: &PageSnapshot, room: &Room, focus: &Focus) ->
         // the action looks harmless: the frame's DOM facts are not readable,
         // so a credential there cannot be recognised as one
         Verb::Fill { target, .. } if !first_party(target) => (Class::Commit, None),
-        Verb::Fill { target, .. } => (if credential_of(target) { Class::Credential } else { Class::Interact }, None),
+        Verb::Fill { target, .. } => (
+            if credential_of(target) {
+                Class::Credential
+            } else {
+                Class::Interact
+            },
+            None,
+        ),
         Verb::Select { target, .. } if !first_party(target) => (Class::Commit, None),
         Verb::Select { .. } => (Class::Interact, None),
         Verb::Press { key } => {
@@ -354,18 +440,74 @@ mod tests {
     #[test]
     fn parses_every_verb_and_tolerates_quotes_and_case() {
         assert_eq!(Verb::parse("look").unwrap(), Verb::Look { target: None });
-        assert_eq!(Verb::parse("LOOK e3").unwrap(), Verb::Look { target: Some("e3".into()) });
-        assert_eq!(Verb::parse("go e1").unwrap(), Verb::Go { exit: "e1".into() });
-        assert_eq!(Verb::parse("goto https://x.org/a?b=1").unwrap(), Verb::Goto { url: "https://x.org/a?b=1".into() });
-        assert_eq!(Verb::parse("fill i1 hello world").unwrap(), Verb::Fill { target: "i1".into(), value: "hello world".into() });
-        assert_eq!(Verb::parse(r#"fill i1 "Ada Lovelace""#).unwrap(), Verb::Fill { target: "i1".into(), value: "Ada Lovelace".into() });
-        assert_eq!(Verb::parse(r#"select i4 "Europe""#).unwrap(), Verb::Select { target: "i4".into(), option: "Europe".into() });
-        assert_eq!(Verb::parse("press Enter").unwrap(), Verb::Press { key: "Enter".into() });
-        assert_eq!(Verb::parse("scroll").unwrap(), Verb::Scroll { direction: Scroll::Down, amount: 600 });
-        assert_eq!(Verb::parse("scroll up 300").unwrap(), Verb::Scroll { direction: Scroll::Up, amount: 300 });
+        assert_eq!(
+            Verb::parse("LOOK e3").unwrap(),
+            Verb::Look {
+                target: Some("e3".into())
+            }
+        );
+        assert_eq!(
+            Verb::parse("go e1").unwrap(),
+            Verb::Go { exit: "e1".into() }
+        );
+        assert_eq!(
+            Verb::parse("goto https://x.org/a?b=1").unwrap(),
+            Verb::Goto {
+                url: "https://x.org/a?b=1".into()
+            }
+        );
+        assert_eq!(
+            Verb::parse("fill i1 hello world").unwrap(),
+            Verb::Fill {
+                target: "i1".into(),
+                value: "hello world".into()
+            }
+        );
+        assert_eq!(
+            Verb::parse(r#"fill i1 "Ada Lovelace""#).unwrap(),
+            Verb::Fill {
+                target: "i1".into(),
+                value: "Ada Lovelace".into()
+            }
+        );
+        assert_eq!(
+            Verb::parse(r#"select i4 "Europe""#).unwrap(),
+            Verb::Select {
+                target: "i4".into(),
+                option: "Europe".into()
+            }
+        );
+        assert_eq!(
+            Verb::parse("press Enter").unwrap(),
+            Verb::Press {
+                key: "Enter".into()
+            }
+        );
+        assert_eq!(
+            Verb::parse("scroll").unwrap(),
+            Verb::Scroll {
+                direction: Scroll::Down,
+                amount: 600
+            }
+        );
+        assert_eq!(
+            Verb::parse("scroll up 300").unwrap(),
+            Verb::Scroll {
+                direction: Scroll::Up,
+                amount: 300
+            }
+        );
         assert_eq!(Verb::parse("back").unwrap(), Verb::Back);
-        assert_eq!(Verb::parse("read 1000").unwrap(), Verb::Read { offset: 1000 });
-        assert_eq!(Verb::parse("done signed in").unwrap(), Verb::Done { summary: "signed in".to_owned() });
+        assert_eq!(
+            Verb::parse("read 1000").unwrap(),
+            Verb::Read { offset: 1000 }
+        );
+        assert_eq!(
+            Verb::parse("done signed in").unwrap(),
+            Verb::Done {
+                summary: "signed in".to_owned()
+            }
+        );
         assert!(Verb::parse("go").is_err());
         assert!(Verb::parse("explode").is_err());
         assert!(Verb::parse("read lots").is_err());
@@ -373,8 +515,12 @@ mod tests {
 
     #[test]
     fn finds_the_verb_in_a_chatty_answer() {
-        let answer = "I'll open the documentation link.\n```\ngo e4\n```\nThat should show the docs.";
-        assert_eq!(Verb::parse_first(answer).unwrap(), Verb::Go { exit: "e4".into() });
+        let answer =
+            "I'll open the documentation link.\n```\ngo e4\n```\nThat should show the docs.";
+        assert_eq!(
+            Verb::parse_first(answer).unwrap(),
+            Verb::Go { exit: "e4".into() }
+        );
         assert!(Verb::parse_first("no verbs here").is_err());
     }
 

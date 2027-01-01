@@ -21,7 +21,8 @@ impl RecordingSource {
 
     /// Parse a recording from JSON text.
     pub fn from_json_text(text: &str) -> Result<RecordingSource, String> {
-        let recording: serde_json::Value = serde_json::from_str(text).map_err(|e| format!("recording is not JSON: {e}"))?;
+        let recording: serde_json::Value =
+            serde_json::from_str(text).map_err(|e| format!("recording is not JSON: {e}"))?;
         Self::from_json(recording)
     }
 
@@ -29,7 +30,10 @@ impl RecordingSource {
     pub fn from_json(recording: serde_json::Value) -> Result<RecordingSource, String> {
         let raw = RawPage::from_json(&recording).map_err(|e| e.to_string())?;
         let snapshot = si_page::ingest::build(&raw).map_err(|e| e.to_string())?;
-        Ok(RecordingSource { recording, snapshot })
+        Ok(RecordingSource {
+            recording,
+            snapshot,
+        })
     }
 }
 
@@ -44,7 +48,6 @@ impl PageSource for RecordingSource {
 /// would. Lets a session run, and be tested, with no browser at all.
 pub struct ReplayTransport {
     pages: std::collections::BTreeMap<String, si_page::PageSnapshot>,
-    order: Vec<String>,
     current: String,
     history: Vec<String>,
     /// `(action, detail)` in order: `("click", "5")`, `("fill", "6:hello")`...
@@ -55,13 +58,15 @@ pub struct ReplayTransport {
 impl ReplayTransport {
     /// Build from one recording's JSON text.
     pub fn from_json_text(text: &str) -> Result<ReplayTransport, String> {
-        ReplayTransport::new(vec![serde_json::from_str(text).map_err(|e| format!("recording is not JSON: {e}"))?])
+        ReplayTransport::new(vec![
+            serde_json::from_str(text).map_err(|e| format!("recording is not JSON: {e}"))?
+        ])
     }
 
     /// Build from recordings; the first one is the page the transport is on.
     pub fn new(recordings: Vec<serde_json::Value>) -> Result<ReplayTransport, String> {
         let mut pages = std::collections::BTreeMap::new();
-        let mut order = Vec::new();
+        let mut order: Vec<String> = Vec::new();
         for r in recordings {
             let src = RecordingSource::from_json(r)?;
             let url = src.snapshot.url.clone();
@@ -69,8 +74,17 @@ impl ReplayTransport {
             order.push(url);
         }
         let current = order.first().cloned().ok_or("no recordings")?;
-        let snapshot = pages.get(&si_page::nav::normalize(&current)).cloned().ok_or("no recordings")?;
-        Ok(ReplayTransport { pages, order, history: vec![current.clone()], current, actions: Vec::new(), snapshot })
+        let snapshot = pages
+            .get(&si_page::nav::normalize(&current))
+            .cloned()
+            .ok_or("no recordings")?;
+        Ok(ReplayTransport {
+            pages,
+            history: vec![current.clone()],
+            current,
+            actions: Vec::new(),
+            snapshot,
+        })
     }
 
     fn blank(url: &str) -> si_page::PageSnapshot {
@@ -79,7 +93,13 @@ impl ReplayTransport {
             url: url.to_owned(),
             title: url.to_owned(),
             origin,
-            frames: vec![si_page::FrameInfo { id: "f0".into(), parent: None, trust: si_page::Trust::Main, origin: String::new(), url: url.to_owned() }],
+            frames: vec![si_page::FrameInfo {
+                id: "f0".into(),
+                parent: None,
+                trust: si_page::Trust::Main,
+                origin: String::new(),
+                url: url.to_owned(),
+            }],
             nodes: vec![si_page::Node {
                 id: 0,
                 parent: None,
@@ -110,7 +130,10 @@ impl ReplayTransport {
     }
 
     fn node(&self, backend: u32) -> Option<&si_page::Node> {
-        self.snapshot.nodes.iter().find(|n| n.backend == Some(backend))
+        self.snapshot
+            .nodes
+            .iter()
+            .find(|n| n.backend == Some(backend))
     }
 }
 
@@ -145,7 +168,8 @@ impl si_page::source::Transport for ReplayTransport {
         if self.node(backend).is_none() {
             return Err(SourceError::Stale(format!("node {backend} is gone")));
         }
-        self.actions.push(("fill".into(), format!("{backend}:{text}")));
+        self.actions
+            .push(("fill".into(), format!("{backend}:{text}")));
         Ok(())
     }
 
@@ -161,7 +185,8 @@ impl si_page::source::Transport for ReplayTransport {
         }
         let ok = options.iter().any(|o| o.eq_ignore_ascii_case(option));
         if ok {
-            self.actions.push(("select".into(), format!("{backend}:{option}")));
+            self.actions
+                .push(("select".into(), format!("{backend}:{option}")));
         }
         Ok(ok)
     }
@@ -171,8 +196,13 @@ impl si_page::source::Transport for ReplayTransport {
         Ok(())
     }
 
-    fn scroll(&mut self, direction: si_page::source::Scroll, amount: u32) -> Result<(), SourceError> {
-        self.actions.push(("scroll".into(), format!("{direction:?}:{amount}")));
+    fn scroll(
+        &mut self,
+        direction: si_page::source::Scroll,
+        amount: u32,
+    ) -> Result<(), SourceError> {
+        self.actions
+            .push(("scroll".into(), format!("{direction:?}:{amount}")));
         Ok(())
     }
 
@@ -199,6 +229,9 @@ impl si_page::source::Transport for ReplayTransport {
     }
 
     fn text_of(&mut self, backend: u32, max_chars: usize) -> Result<String, SourceError> {
-        Ok(self.node(backend).map(|n| n.label().chars().take(max_chars).collect()).unwrap_or_default())
+        Ok(self
+            .node(backend)
+            .map(|n| n.label().chars().take(max_chars).collect())
+            .unwrap_or_default())
     }
 }
