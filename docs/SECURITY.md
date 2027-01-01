@@ -21,6 +21,12 @@ the model may be small.
   removals and reordering.
 - **Endpoints.** DevTools over `ws://` on loopback only; the model endpoint
   over `http://` only (keep it local).
+- **Sandbox.** The browser keeps its sandbox. On Ubuntu 24.04 a missing
+  userns profile makes Chromium exit; install the AppArmor profile rather
+  than passing `--no-sandbox`.
+- **Frames.** Sandbox flags follow the iframe URL. A sandboxed frame that
+  the browser omitted from the frame tree is not used to retag the next
+  frame.
 - **Limits.** Step limit per session; grants expire; messages over 256 MiB
   are refused; text is capped at ingest.
 

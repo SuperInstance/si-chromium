@@ -64,7 +64,7 @@ the model, decides what is allowed.
 ## Install
 
 ```sh
-cargo build --release            # builds si-browser, si-page, si-cdp, si-browser
+cargo build --release            # builds si-page, si-cdp, si-browser, and si-cli
 export SI_CHROME=/path/to/chrome # any Chrome or Chromium, 159 or later recommended
 ```
 
@@ -112,8 +112,9 @@ wire server (`si-browser serve`) also has the operator verbs. See
 ## Development
 
 ```sh
-cargo test                                   # 69 tests; live ones skip without SI_CHROME
+cargo test                                   # live ones skip without SI_CHROME
 SI_CHROME=/path/to/chrome cargo test         # everything, against a real browser
+cargo run -p si-cli -- bench --recordings fixtures/raw
 cargo run -p si-cli -- conformance           # the self-checks, as a command
 cargo run -p si-cdp --example record -- fixtures/raw fixtures/pages/signin.html https://example.org/
 ```
@@ -131,8 +132,10 @@ is left to do on the Thor, in order, is in
 
 Working and tested: recording, redaction, trust classification, rooms,
 the gate, the audit chain, macros, the heuristic and HTTP deciders, the
-CLI, both servers. Not done: a model-driven end-to-end run on real sites
-(no model ran here), the Thor build, any in-process Chromium hook, and
-the shared-memory arena. See the handoff.
+CLI, both servers. On this Thor, stock Chromium 156 launched headless
+after an AppArmor userns profile, and the live protocol tests passed.
+Not done: a model-driven end-to-end run on real sites, the Thor Chromium
+rebuild, any in-process Chromium hook, and the shared-memory arena. See
+the handoff.
 
 License: Apache-2.0.

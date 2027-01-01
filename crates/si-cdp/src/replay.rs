@@ -86,7 +86,10 @@ impl ReplayTransport {
             order.push(url);
         }
         let current = order.first().cloned().ok_or("no recordings")?;
-        let snapshot = pages.get(&page_key(&current)).cloned().ok_or("no recordings")?;
+        let snapshot = pages
+            .get(&page_key(&current))
+            .cloned()
+            .ok_or("no recordings")?;
         Ok(ReplayTransport {
             pages,
             history: vec![current.clone()],

@@ -36,7 +36,7 @@ if [ ! -d chromium ]; then
   cd ..
 fi
 cd chromium
-git checkout -q "$TAG" 2>/dev/null || { echo "tag $TAG not found; falling back to origin/main" >&2; git checkout -q origin/main; }
+git checkout -q "$TAG" || { echo "tag $TAG not found; refusing to fall back to origin/main" >&2; exit 1; }
 gclient sync --nohooks --with_branch_heads --with_tags $HISTORY
 gclient runhooks
 echo "checked out $(git describe --tags 2>/dev/null || git rev-parse --short HEAD)"

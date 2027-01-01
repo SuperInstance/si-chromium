@@ -1,0 +1,15 @@
+# AppArmor profile measured on Thor for the distro Chromium binary.
+# Ubuntu 24.04 sets kernel.apparmor_restrict_unprivileged_userns=1, and
+# this Chromium package ships no setuid chrome-sandbox. Without a userns
+# profile the browser exits before opening a debugging port.
+# Install once:
+#   sudo cp thor/apparmor/si-chromium-distro /etc/apparmor.d/si-chromium-distro
+#   sudo apparmor_parser -r /etc/apparmor.d/si-chromium-distro
+# Do not add --no-sandbox.
+abi <abi/4.0>,
+include <tunables/global>
+
+profile si-chromium-distro /usr/lib/chromium/chromium flags=(unconfined) {
+  userns,
+  include if exists <local/si-chromium-distro>
+}

@@ -163,11 +163,14 @@ impl Browser {
         ];
         args.extend(opts.extra_args.iter().cloned());
         args.push("about:blank".into());
+        let stderr_path = user_data_dir.join("chrome-stderr.log");
+        let stderr_file = std::fs::File::create(&stderr_path)
+            .map_err(|e| CdpError::Transport(format!("{}: {e}", stderr_path.display())))?;
         let child = Command::new(&binary)
             .args(&args)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
+            .stderr(Stdio::from(stderr_file))
             .spawn()
             .map_err(|e| CdpError::Transport(format!("{}: {e}", binary.display())))?;
         let port_file = user_data_dir.join("DevToolsActivePort");
@@ -196,16 +199,18 @@ impl Browser {
                 .map_err(|e| CdpError::Transport(e.to_string()))?
             {
                 return Err(CdpError::Transport(format!(
-                    "{} exited before opening its debugging port ({status})",
-                    binary.display()
+                    "{} exited before opening its debugging port ({status}){}",
+                    binary.display(),
+                    stderr_tail(&stderr_path)
                 )));
             }
             if Instant::now() > deadline {
                 let _ = child.kill();
                 let _ = child.wait();
                 return Err(CdpError::Transport(format!(
-                    "{} did not open a debugging port in time",
-                    binary.display()
+                    "{} did not open a debugging port in time{}",
+                    binary.display(),
+                    stderr_tail(&stderr_path)
                 )));
             }
             std::thread::sleep(Duration::from_millis(50));
@@ -279,6 +284,80 @@ pub struct Page {
 const INTERESTING_TAGS: &[&str] = &[
     "A", "AREA", "INPUT", "TEXTAREA", "SELECT", "BUTTON", "FORM", "IFRAME", "FRAME",
 ];
+
+/// One `<iframe>` or `<frame>` host, in document order.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct IFrameHost {
+    src: String,
+    sandboxed: bool,
+}
+
+/// Last lines of the browser's stderr, for a launch failure.
+fn stderr_tail(path: &Path) -> String {
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return String::new();
+    };
+    let tail: String = text
+        .lines()
+        .rev()
+        .take(8)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .collect::<Vec<_>>()
+        .join(" | ");
+    if tail.is_empty() {
+        String::new()
+    } else {
+        format!(": {tail}")
+    }
+}
+
+/// Sandbox flag for each frame. Frame 0 is the main document. Each later
+/// frame takes the first unused iframe whose resolved `src` matches its URL.
+/// A missing sandboxed frame does not lend its flag to the next frame.
+fn sandbox_flags_for_frames(
+    page_url: &str,
+    frame_urls: &[String],
+    iframes: &[IFrameHost],
+) -> Vec<bool> {
+    let mut used = vec![false; iframes.len()];
+    let mut flags = Vec::with_capacity(frame_urls.len());
+    for (i, frame_url) in frame_urls.iter().enumerate() {
+        if i == 0 {
+            flags.push(false);
+            continue;
+        }
+        let mut matched = false;
+        for (j, host) in iframes.iter().enumerate() {
+            if used[j] {
+                continue;
+            }
+            let resolved = if host.src.is_empty() {
+                String::new()
+            } else {
+                si_page::url::resolve(page_url, &host.src)
+            };
+            if urls_match(frame_url, &resolved) || urls_match(frame_url, &host.src) {
+                used[j] = true;
+                flags.push(host.sandboxed);
+                matched = true;
+                break;
+            }
+        }
+        if !matched {
+            flags.push(false);
+        }
+    }
+    flags
+}
+
+fn urls_match(frame_url: &str, host_url: &str) -> bool {
+    if frame_url.is_empty() || host_url.is_empty() {
+        return false;
+    }
+    frame_url == host_url || frame_url.trim_end_matches('/') == host_url.trim_end_matches('/')
+}
 
 impl Page {
     /// Wrap an attachment created elsewhere (a mock browser, a test).
@@ -412,14 +491,14 @@ impl Page {
         Ok(out)
     }
 
-    /// The DOM nodes the page model needs, and (in document order) whether
-    /// each `<iframe>` is sandboxed. The i-th iframe element hosts the i-th
-    /// child frame of the frame tree, so the flags can be applied by position.
-    fn dom_nodes(&mut self) -> Result<(Vec<Value>, Vec<bool>), CdpError> {
+    /// The DOM nodes the page model needs, and the iframe hosts in document
+    /// order. A child frame is matched to a host by URL, because a browser
+    /// can omit a sandboxed frame from `Page.getFrameTree`.
+    fn dom_nodes(&mut self) -> Result<(Vec<Value>, Vec<IFrameHost>), CdpError> {
         let root = self.call("DOM.getDocument", json!({ "depth": -1, "pierce": true }))?;
         let root = root.get("root").cloned().unwrap_or(Value::Null);
         let mut out = Vec::new();
-        let mut sandboxed = Vec::new();
+        let mut iframes = Vec::new();
         fn attrs_of(node: &Value) -> Vec<String> {
             node.get("attributes")
                 .and_then(Value::as_array)
@@ -431,7 +510,7 @@ impl Page {
                 })
                 .unwrap_or_default()
         }
-        fn walk(node: &Value, out: &mut Vec<Value>, sandboxed: &mut Vec<bool>, depth: usize) {
+        fn walk(node: &Value, out: &mut Vec<Value>, iframes: &mut Vec<IFrameHost>, depth: usize) {
             if depth > 400 {
                 return;
             }
@@ -458,37 +537,57 @@ impl Page {
                 }
             }
             if name == "IFRAME" || name == "FRAME" {
-                sandboxed.push(get("sandbox").is_some());
+                let src = get("src").unwrap_or_else(|| {
+                    if get("srcdoc").is_some() {
+                        "about:srcdoc".into()
+                    } else {
+                        String::new()
+                    }
+                });
+                iframes.push(IFrameHost {
+                    src,
+                    sandboxed: get("sandbox").is_some(),
+                });
             }
             if let Some(children) = node.get("children").and_then(Value::as_array) {
                 for c in children {
-                    walk(c, out, sandboxed, depth + 1);
+                    walk(c, out, iframes, depth + 1);
                 }
             }
             if let Some(roots) = node.get("shadowRoots").and_then(Value::as_array) {
                 for r in roots {
                     if let Some(children) = r.get("children").and_then(Value::as_array) {
                         for c in children {
-                            walk(c, out, sandboxed, depth + 1);
+                            walk(c, out, iframes, depth + 1);
                         }
                     }
                 }
             }
             if let Some(doc) = node.get("contentDocument") {
-                walk(doc, out, sandboxed, depth + 1);
+                walk(doc, out, iframes, depth + 1);
             }
         }
-        walk(&root, &mut out, &mut sandboxed, 0);
-        Ok((out, sandboxed))
+        walk(&root, &mut out, &mut iframes, 0);
+        Ok((out, iframes))
     }
 
     /// Record the page: frames, every frame's accessibility tree, and the
     /// DOM facts, in the format [`RawPage::from_json`] reads.
     pub fn recording(&mut self) -> Result<Value, CdpError> {
         let frames = self.frame_list()?;
-        let (dom, iframe_sandboxed) = self.dom_nodes()?;
+        let (dom, iframes) = self.dom_nodes()?;
         let title = self.title().unwrap_or_default();
         let url = self.url().unwrap_or_default();
+        let frame_urls: Vec<String> = frames
+            .iter()
+            .map(|f| {
+                f.get("url")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_owned()
+            })
+            .collect();
+        let sandboxed = sandbox_flags_for_frames(&url, &frame_urls, &iframes);
         let mut frame_values = Vec::new();
         let mut ax = Vec::new();
         for (frames_done, f) in frames.iter().enumerate() {
@@ -497,18 +596,13 @@ impl Page {
                 .and_then(Value::as_str)
                 .unwrap_or_default()
                 .to_owned();
-            let u = f
-                .get("url")
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_owned();
+            let u = frame_urls.get(frames_done).cloned().unwrap_or_default();
             frame_values.push(json!({
                 "id": id,
                 "parentId": f.get("parentId"),
                 "origin": f.get("securityOrigin"),
                 "url": u,
-                // frame 0 is the main document; child i is hosted by iframe i-1
-                "sandboxed": frames_done > 0 && iframe_sandboxed.get(frames_done - 1).copied().unwrap_or(false),
+                "sandboxed": sandboxed.get(frames_done).copied().unwrap_or(false),
             }));
             let nodes = self.call("Accessibility.getFullAXTree", json!({ "frameId": id }))?;
             ax.push(json!({ "frameId": id, "nodes": nodes.get("nodes").cloned().unwrap_or(Value::Array(Vec::new())) }));
@@ -783,4 +877,55 @@ pub(crate) fn base64_decode(s: &str) -> Vec<u8> {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn host(src: &str, sandboxed: bool) -> IFrameHost {
+        IFrameHost {
+            src: src.into(),
+            sandboxed,
+        }
+    }
+
+    #[test]
+    fn sandbox_flags_follow_url_when_a_sandboxed_frame_is_missing() {
+        let page = "file:///tmp/frames.html";
+        let frames = vec![
+            page.to_string(),
+            "file:///tmp/child.html".into(),
+            "data:text/html,<p>opaque</p>".into(),
+        ];
+        let iframes = vec![
+            host("child.html", false),
+            host("child.html", true),
+            host("data:text/html,<p>opaque</p>", false),
+        ];
+        assert_eq!(
+            sandbox_flags_for_frames(page, &frames, &iframes),
+            vec![false, false, false]
+        );
+    }
+
+    #[test]
+    fn sandbox_flags_keep_two_frames_with_the_same_src_in_order() {
+        let page = "file:///tmp/frames.html";
+        let frames = vec![
+            page.to_string(),
+            "file:///tmp/child.html".into(),
+            "file:///tmp/child.html".into(),
+            "data:text/html,<p>opaque</p>".into(),
+        ];
+        let iframes = vec![
+            host("child.html", false),
+            host("child.html", true),
+            host("data:text/html,<p>opaque</p>", false),
+        ];
+        assert_eq!(
+            sandbox_flags_for_frames(page, &frames, &iframes),
+            vec![false, false, true, false]
+        );
+    }
 }

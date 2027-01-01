@@ -14,6 +14,8 @@ export SI_CHROME="$OUT/chromium/out/thor/$TARGET"
 cd "$ROOT"
 echo "browser: $("$SI_CHROME" --version)"
 echo "== live protocol tests"; cargo test -p si-cdp --test live
-echo "== live rooms match the recordings"; cargo run -q -p si-cdp --example record -- /tmp/si-verify fixtures/pages/signin.html >/dev/null && cmp <(python3 -c "import json;d=json.load(open('/tmp/si-verify/signin.json'));print(len(d['ax'][0]['nodes']))") <(echo 107) && echo "signin: 107 nodes, as recorded"
+VERIFY_DIR="$(mktemp -d "${TMPDIR:-/tmp}/si-verify-XXXX")"
+trap 'rm -rf "$VERIFY_DIR"' EXIT
+echo "== live rooms match the recordings"; cargo run -q -p si-cdp --example record -- "$VERIFY_DIR" fixtures/pages/signin.html >/dev/null && cmp <(python3 -c "import json,sys;d=json.load(open(sys.argv[1]));print(len(d['ax'][0]['nodes']))" "$VERIFY_DIR/signin.json") <(echo 107) && echo "signin: 107 nodes, as recorded"
 echo "== conformance"; cargo run -q -p si-cli -- conformance
 echo "== rooms"; cargo run -q -p si-cli -- room --url https://example.org/ | head -5

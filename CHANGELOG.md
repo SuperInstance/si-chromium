@@ -15,4 +15,10 @@ First build. Against stock Chrome over the DevTools Protocol.
   slots and approval; heuristic and HTTP deciders behind a cascade.
 - `si-cli`: `room`, `record`, `run`, `macro`, `bench`, `serve`, `mcp`,
   `conformance`.
-- `thor/`: the Thor build kit, unverified on hardware.
+- `thor/`: the Thor build kit. The Chromium rebuild is unverified on
+  hardware. Stock Chromium 156 on Thor was launched after an AppArmor
+  userns profile.
+- Frame sandbox flags follow the iframe URL. A missing sandboxed frame
+  no longer marks the next frame sandboxed.
+- A failed browser launch includes the browser stderr tail.
+- `thor/fetch.sh` stops when the pinned tag is missing.

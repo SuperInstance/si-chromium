@@ -1,8 +1,9 @@
 # Thor handoff
 
-Everything below was built and tested on an x86 sandbox against Chrome for
-Testing 159. Nothing in `thor/` has run on a Thor. Each script carries a
-`T-n` tag saying so. Work in this order.
+The Rust crates were first built against Chrome for Testing 159. The
+Thor rebuild in `thor/` has still not been run. Stock Chromium on this
+Thor was measured on 2026-12-31; those facts are in the section below.
+Each rebuild script still carries a `T-n` tag. Work in this order.
 
 ## 1. Toolchain and disk (hour 1)
 
@@ -70,6 +71,24 @@ change is checked against.
    V4L2 and Chromium's stateless decoder may not accept Jetson's formats.
 4. The overnight loop: `thor/patches/apply.sh` already runs with an empty
    queue; add the build and the benchmark to it once TIMES.md has numbers.
+
+## Measured on this Thor, 2026-12-31
+
+- Distro Chromium is `156.0.8078.159` at `/usr/lib/chromium/chromium`.
+- `kernel.apparmor_restrict_unprivileged_userns` is 1. The package ships
+  no setuid `chrome-sandbox`. Headless launch exits with `No usable
+  sandbox` until an AppArmor profile grants `userns` to that binary.
+  The measured profile is `thor/apparmor/si-chromium-distro`.
+- After that profile, `SI_CHROME=/usr/lib/chromium/chromium` launched
+  headless with the sandbox on. `--no-sandbox` was not required.
+- Live sign-in recording still had 107 raw accessibility nodes.
+- `fixtures/pages/frames.html` exposed three frames: main, same-origin
+  child, and the `data:` frame. The sandboxed `child.html` iframe was
+  absent from `Page.getFrameTree` and from `Target.getTargets`.
+- A positional sandbox map then marked the `data:` frame sandboxed.
+  The recorder now matches iframe hosts by URL.
+- The Chromium rebuild, `thor/TIMES.md`, and a model-driven run are
+  still unmeasured.
 
 ## Known gaps
 
